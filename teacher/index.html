@@ -1,0 +1,1425 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ClassLite 電腦教室</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --card: #fff; --text: #1f2328; --muted: #6b7280; --line: #e3e5e8;
+    --blue: #2563eb; --blue-d: #1d4ed8; --red: #dc2626; --red-d: #b91c1c;
+    --dark: #111827; --green: #16a34a; --amber-bg: #fff7e6; --amber: #b45309;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Microsoft JhengHei UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif;
+         background: var(--bg); color: var(--text); }
+  header { position: sticky; top: 0; z-index: 5; background: var(--card); border-bottom: 1px solid var(--line);
+           padding: 12px 20px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  h1 { font-size: 20px; margin: 0; font-weight: 700; }
+  .status { color: var(--muted); font-size: 15px; }
+  .status b { color: var(--text); }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--green); margin-right: 6px; vertical-align: 1px; }
+  .spacer { flex: 1; }
+  .chbtn { background: #eef3ff; color: var(--blue-d); font-size: 15px; padding: 5px 10px; border-radius: 8px; font-weight: 600; }
+  .chbtn:hover { background: #dfe8ff; }
+  .chbtn b { font-size: 16px; }
+  .chlist { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  .chlist button { font-size: 14px; padding: 6px 12px; }
+  .aprow { display: flex; gap: 12px; align-items: flex-start; padding: 10px 14px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .aprow:last-child { border-bottom: 0; }
+  .aprow:hover { background: #f6f7f9; }
+  .aprow input { margin-top: 4px; width: 18px; height: 18px; }
+  .aprow .t { font-size: 13px; color: var(--muted); }
+  .aprow .cnt { margin-left: auto; white-space: nowrap; font-weight: 700; color: var(--blue-d); }
+  button { font: inherit; border: 0; border-radius: 10px; padding: 10px 14px; font-size: 16px; font-weight: 700;
+           cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: background .15s, transform .05s; }
+  button:active { transform: translateY(1px); }
+  .b-blue { background: var(--blue); color: #fff; } .b-blue:hover { background: var(--blue-d); }
+  .b-line { background: #fff; color: var(--blue); box-shadow: inset 0 0 0 2px var(--blue); } .b-line:hover { background: #eef3ff; }
+  .b-dark { background: var(--dark); color: #fff; } .b-dark:hover { background: #000; }
+  .b-red { background: var(--red); color: #fff; } .b-red:hover { background: var(--red-d); }
+  .b-plain { background: #eef0f3; color: var(--text); } .b-plain:hover { background: #e2e5ea; }
+  .b-small { padding: 8px 14px; font-size: 14px; }
+  .ico { font-size: 18px; line-height: 1; }
+
+  .banner { margin: 16px 24px 0; padding: 14px 18px; border-radius: 10px; display: none; align-items: center; gap: 14px; font-size: 16px; }
+  .banner.show { display: flex; }
+  .banner.live { background: #fee2e2; color: #7f1d1d; }
+  .banner.lock { background: #e5e7eb; color: #111827; }
+  .banner.warn { background: var(--amber-bg); color: var(--amber); }
+  .pulse { width: 12px; height: 12px; border-radius: 50%; background: var(--red); animation: p 1.2s infinite; }
+  @keyframes p { 0%,100% { opacity: 1 } 50% { opacity: .25 } }
+
+  main { padding: 16px 24px 60px; }
+  .tools { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; color: var(--muted); font-size: 14px; flex-wrap: wrap; }
+  .tools input[type=range] { width: 140px; accent-color: var(--blue); }
+  .board-wrap { overflow: auto; }
+  .board { position: relative; --cw: 200px; --gap: 12px; }
+  .card { position: absolute; width: var(--cw); background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+          overflow: hidden; cursor: grab; user-select: none; touch-action: none;
+          transition: left .18s, top .18s, box-shadow .15s, border-color .15s; }
+  .card:hover { border-color: var(--blue); box-shadow: 0 4px 14px rgba(37,99,235,.15); }
+  .card.dragging { transition: none; cursor: grabbing; z-index: 10; box-shadow: 0 12px 30px rgba(0,0,0,.25); opacity: .92; }
+  .card.off { background: #f8f9fa; border-style: dashed; }
+  .card.off .shot { background: #e9ebef; color: #9aa1ab; }
+  .shot { aspect-ratio: 16/9; background: #0b0f17; display: flex; align-items: center; justify-content: center; color: #9ca3af; font-size: 13px; }
+  .shot img { width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; }
+  .meta { padding: 7px 10px; display: flex; align-items: center; gap: 6px; font-size: 14px; min-height: 36px; }
+  .meta .n { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+  .meta .u { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .meta input { flex: 1; min-width: 0; font: inherit; font-weight: 700; border: 1.5px solid var(--blue); border-radius: 6px; padding: 2px 6px; outline: none; }
+  .meta .e { border: 0; background: none; font-size: 13px; padding: 0 2px; cursor: pointer; opacity: .55; }
+  .meta .e:hover { opacity: 1; }
+  body.renaming .card { cursor: text; }
+  body.renaming .card:hover { border-color: var(--amber); box-shadow: 0 4px 14px rgba(180,83,9,.18); }
+  body.renaming .shot { cursor: text; }
+  .card.editing { border-color: var(--amber); box-shadow: 0 0 0 3px rgba(245,158,11,.35); }
+  .banner.ren { background: var(--amber-bg); color: #7c2d12; }
+  .banner.hw { background: #ecfdf3; color: #14532d; flex-wrap: wrap; }
+  .banner.hw .stat b { font-size: 18px; }
+  .meta .hw { font-size: 12px; white-space: nowrap; border-radius: 6px; padding: 1px 6px; }
+  .hw.done { background: #dcfce7; color: #166534; }
+  .hw.empty { background: #fef3c7; color: #92400e; }
+  .hw.waiting { background: #e0e7ff; color: #3730a3; }
+  .hw.noreply, .hw.warn { background: #fee2e2; color: #991b1b; }
+  .dlg { position: fixed; inset: 0; background: rgba(15,18,25,.55); display: none; align-items: center; justify-content: center; z-index: 25; }
+  .dlg.show { display: flex; }
+  .dlg-box { background: #fff; border-radius: 14px; width: min(640px, 92vw); max-height: 88vh; overflow: auto; padding: 22px 24px; box-shadow: 0 20px 60px rgba(0,0,0,.3); }
+  .dlg-box h2 { margin: 0 0 14px; font-size: 20px; }
+  .opt { border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 14px; }
+  .opt h3 { margin: 0 0 6px; font-size: 17px; }
+  .opt p { margin: 0 0 12px; color: var(--muted); font-size: 14px; line-height: 1.6; }
+  .opt .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .opt select { font: inherit; font-size: 15px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; min-width: 260px; }
+  .pathline { font-size: 13px; color: var(--muted); word-break: break-all; margin-top: 8px; font-family: Consolas, monospace; }
+  .field { display: block; font-size: 14px; color: var(--muted); margin: 12px 0 4px; }
+  .field input { display: block; width: 100%; margin-top: 6px; font: inherit; font-size: 16px; color: var(--text); padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; }
+  .field .pathline { margin-top: 0; padding: 9px 12px; background: #f6f7f9; border-radius: 8px; color: var(--text); }
+  .result { font-size: 14px; line-height: 1.7; margin-top: 10px; padding: 10px 12px; background: #f6f7f9; border-radius: 8px; display: none; }
+  .result.show { display: block; }
+  .tools select { font: inherit; font-size: 14px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--text); }
+  .tools .group { display: flex; align-items: center; gap: 8px; }
+  .tools .res { color: var(--muted); }
+  .meta { cursor: default; }
+  .shot { cursor: zoom-in; }
+  .meta .x { border: 0; background: none; color: #9aa1ab; font-size: 15px; padding: 0 2px; cursor: pointer; }
+  .meta .x:hover { color: var(--red); }
+  .selbox { position: absolute; top: 6px; left: 6px; z-index: 2; background: rgba(255,255,255,.92); border-radius: 6px; padding: 3px 5px; line-height: 0; cursor: pointer; }
+  .selbox input { width: 18px; height: 18px; margin: 0; cursor: pointer; accent-color: var(--blue); }
+  .card.sel { border: 2px solid var(--blue); box-shadow: 0 0 0 3px rgba(37,99,235,.25); }
+  .badges { position: absolute; top: 6px; right: 6px; z-index: 2; display: flex; gap: 4px; }
+  .badges span { background: rgba(17,24,39,.82); color: #fff; font-size: 12px; border-radius: 6px; padding: 2px 6px; }
+  .banner.sel { background: #e8f0ff; color: #1e3a8a; }
+  .banner button { white-space: nowrap; flex-shrink: 0; }
+  .banner.cd { background: #eef2ff; color: #312e81; }
+  .banner.cd b.t { font-size: 20px; font-variant-numeric: tabular-nums; }
+  .quick { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .quick button { font-size: 14px; padding: 6px 12px; }
+  .slot { position: absolute; width: var(--cw); border: 2px dashed var(--blue); border-radius: 12px; background: rgba(37,99,235,.06); pointer-events: none; display: none; }
+  .empty { text-align: center; color: var(--muted); padding: 80px 20px; line-height: 1.9; font-size: 16px; }
+  .empty .big { font-size: 46px; }
+
+  .modal { position: fixed; inset: 0; background: rgba(10,12,16,.94); display: none; z-index: 20; flex-direction: column; }
+  .modal.show { display: flex; }
+  .modal-top { display: flex; align-items: center; gap: 12px; padding: 12px 20px; color: #fff; font-size: 17px; }
+  .modal-body { flex: 1; display: flex; align-items: center; justify-content: center; padding: 0 20px 20px; min-height: 0; }
+  .modal-body img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; background: #000; }
+
+  .toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: #111827; color: #fff;
+           padding: 12px 20px; border-radius: 10px; font-size: 15px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 30; }
+  .toast.show { opacity: 1; }
+  .gone { position: fixed; inset: 0; background: var(--bg); display: none; align-items: center; justify-content: center;
+          font-size: 20px; color: var(--muted); z-index: 40; text-align: center; line-height: 1.8; }
+  .gone.show { display: flex; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ClassLite 電腦教室 <small id="ver" style="font-size:12px;color:var(--muted);font-weight:400"></small></h1>
+  <div class="status"><span class="dot"></span><button id="btnCh" class="chbtn" title="切換頻道（教室）或幫這個頻道取名字">📡 頻道 <b id="ch">-</b><span id="chName"></span> ▾</button>　已連線 <b id="count">0</b> 台<span id="absent"></span></div>
+  <div class="spacer"></div>
+  <button id="btnBcast" class="b-blue" title="學生全螢幕看你的畫面，鍵盤滑鼠鎖定"><span class="ico">📺</span><span>全螢幕廣播</span></button>
+  <button id="btnWin" class="b-line" title="你的畫面出現在學生的視窗裡，學生可以調整大小、也能操作電腦"><span class="ico">🪟</span><span>視窗廣播</span></button>
+  <button id="btnLock" class="b-dark"><span class="ico">🌑</span><span>黑屏肅靜</span></button>
+  <button id="btnCollect" class="b-plain" title="一鍵收全班桌面「繳交作業」資料夾裡的檔案"><span class="ico">📥</span><span>收作業</span></button>
+  <button id="btnFile" class="b-plain" title="全班發同一份檔案，或依收作業資料夾個別發回"><span class="ico">📤</span><span>發作業</span></button>
+  <button id="btnRename" class="b-plain" title="進入改名模式：點卡片就改名，Enter 跳下一台"><span class="ico">✏️</span><span>改名</span></button>
+  <button id="btnQuit" class="b-plain b-small" title="結束老師端程式">結束</button>
+  <input id="fileInput" type="file" multiple hidden>
+  <input id="fileOne" type="file" multiple hidden>
+</header>
+
+<div id="bLive" class="banner live"><div class="pulse"></div><div id="liveText"></div><div class="spacer"></div><button class="b-red b-small" data-act="bcast-off">停止廣播</button></div>
+<div id="bLock" class="banner lock"><div class="ico">🌑</div><div>全班<b>黑屏中</b>，學生無法操作電腦。</div><div class="spacer"></div><button class="b-dark b-small" data-act="lock-off">解除黑屏</button></div>
+<div id="bHw" class="banner hw"><div class="ico">📥</div><div id="hwText"></div><div class="spacer"></div>
+  <button class="b-blue b-small" data-act="hw-all">📂 全部作業（一次看完）</button>
+  <button class="b-plain b-small" data-act="hw-open">📁 每人資料夾</button>
+  <button class="b-plain b-small" data-act="hw-return">📤 個別分派…</button>
+  <button class="b-plain b-small" data-act="hw-close">關閉</button></div>
+<div id="bSel" class="banner sel"><div class="ico">☑</div><div id="selText"></div><div class="spacer"></div>
+  <button class="b-plain b-small" data-act="sel-all">全選</button>
+  <button class="b-plain b-small" data-act="sel-none">取消選取</button></div>
+<div id="bCd" class="banner cd"><div class="ico">⏱</div><div id="cdText"></div><div class="spacer"></div>
+  <button class="b-red b-small" data-act="cd-stop">停止／關閉</button></div>
+<div id="bGuard" class="banner warn"><div class="ico">🛡</div><div id="guardText"></div><div class="spacer"></div>
+  <button class="b-plain b-small" data-act="guard-ok">知道了</button></div>
+<div id="bOld" class="banner warn"><div class="ico">⚠️</div><div id="oldText"></div></div>
+<div id="bPair" class="banner warn"><div class="ico">🔑</div><div id="pairText"></div><div class="spacer"></div><button class="b-plain b-small" data-act="pair-open">配對金鑰設定</button></div>
+<div id="bNet" class="banner live" style="background:#fff1e6;color:#7c2d12"><div class="ico">🚫</div><div id="netText"></div><div class="spacer"></div>
+  <button class="b-plain b-small" data-act="net-edit">修改</button>
+  <button class="b-red b-small" data-act="net-off">開放上網</button></div>
+<div id="bInfo" class="banner hw"><div class="ico">📷</div><div id="infoText"></div><div class="spacer"></div>
+  <button class="b-plain b-small" id="infoOpen">📂 開啟資料夾</button>
+  <button class="b-plain b-small" id="infoClose">關閉</button></div>
+<div id="bRen" class="banner ren"><div class="ico">✏️</div><div><b>改名模式</b>：點任何一張學生卡片就能改名，打完按 <b>Enter</b> 會自動跳到下一台（Tab 也可以）。</div><div class="spacer"></div><button class="b-plain b-small" data-act="ren-off">完成改名</button></div>
+<div id="bFw" class="banner warn"><div class="ico">⚠️</div><div>Windows 防火牆還沒開放，學生可能連不上。請按右邊按鈕，並在 Windows 詢問時按「是」。</div><div class="spacer"></div><button class="b-plain b-small" data-act="fw">開放防火牆</button></div>
+
+<main>
+  <div class="tools" id="acts">
+    <span class="group">🧰 <b style="color:var(--text)">全班操作</b></span>
+    <button class="b-plain b-small" id="btnPower">⏻ 關機／重開</button>
+    <button class="b-plain b-small" id="btnOpen">🌐 開啟網址／程式</button>
+    <button class="b-plain b-small" id="btnApps">✖ 關閉程式</button>
+    <button class="b-plain b-small" id="btnSnap">📷 截圖存證</button>
+    <button class="b-plain b-small" id="btnNet">🚫 網路管制</button>
+    <button class="b-plain b-small" id="btnNotice">💬 傳訊息</button>
+    <button class="b-plain b-small" id="btnCd">⏱ 倒數計時</button>
+    <button class="b-plain b-small" id="btnWake">⚡ 遠端開機</button>
+  </div>
+  <div class="tools" id="bset">
+    <span class="group">📺 <b style="color:var(--text)">廣播畫面</b></span>
+    <label class="group">畫質
+      <select id="optQ">
+        <option value="auto">自動（配合學生螢幕，建議）</option>
+        <option value="1280">標準（1280 寬，最省網路）</option>
+        <option value="1600">高（1600 寬）</option>
+        <option value="full">原始解析度（最清楚，最吃網路）</option>
+      </select></label>
+    <label class="group">傳送方式
+      <select id="optM" title="群播只適合電腦教室有獨立網段（VLAN）的學校">
+        <option value="0">一般（建議，任何網路都安全）</option>
+        <option value="1">群播（更省網路，只適合獨立網段）</option>
+      </select></label>
+    <label class="group">學生端顯示
+      <select id="optFit">
+        <option value="fit">等比例（不變形，可能有黑邊）</option>
+        <option value="stretch">填滿螢幕（沒有黑邊，可能拉寬）</option>
+      </select></label>
+    <span class="res" id="resInfo"></span>
+    <label class="group">🌑 黑屏文字
+      <input id="lockText" type="text" maxlength="60" placeholder="老師上課中，請專心聽講" style="font:inherit;font-size:14px;padding:5px 8px;border:1px solid var(--line);border-radius:8px;width:230px"></label>
+  </div>
+  <div class="tools" id="tools">
+    <span>💡 點畫面放大 · 勾選左上角方框（或 Ctrl＋點）只對部分學生操作 · 雙擊名稱改名 · 拖曳排座位</span>
+    <div class="spacer"></div>
+    <label>卡片大小 <input type="range" id="size" min="130" max="340" step="10"></label>
+    <button class="b-plain b-small" id="btnSelAll">☑ 全選</button>
+    <button class="b-plain b-small" id="btnArrange">依名稱自動排列</button>
+  </div>
+  <div class="board-wrap"><div id="board" class="board"><div id="slot" class="slot"></div></div></div>
+  <div id="empty" class="empty">
+    <div class="big">🖥️</div>
+    還沒有學生機連上來。<br>
+    請在學生電腦上執行過一次「學生端」安裝，學生機開機後就會自動出現在這裡。<br>
+    <small>老師機和學生機要在同一個網路，頻道也要相同（學生端安裝時輸入的數字）。要換頻道請按左上角的「📡 頻道」。</small>
+  </div>
+</main>
+
+<div id="dlgPower" class="dlg"><div class="dlg-box">
+  <h2>⏻ 關機／重新開機／登出</h2>
+  <div class="opt">
+    <div class="field">要做什麼
+      <div class="chlist" id="pwAction">
+        <button class="b-blue" data-v="shutdown">⏻ 關機</button>
+        <button class="b-plain" data-v="restart">🔄 重新開機</button>
+        <button class="b-plain" data-v="logoff">🚪 登出</button>
+      </div></div>
+    <div class="field">什麼時候
+      <div class="chlist" id="pwDelay">
+        <button class="b-plain" data-v="0">立即</button>
+        <button class="b-blue" data-v="30">30 秒後（先提醒學生存檔）</button>
+        <button class="b-plain" data-v="60">60 秒後</button>
+      </div></div>
+    <p style="margin-top:12px">對象：<b id="pwTarget">全班</b>。倒數時學生螢幕會跳出提醒；反悔可以按「取消關機」。<br>沒存檔的資料會遺失，請先提醒學生存檔。</p>
+  </div>
+  <div class="row" style="display:flex;justify-content:space-between;gap:10px">
+    <button class="b-plain" id="pwAbort">↩︎ 取消關機／登出</button>
+    <span style="display:flex;gap:10px"><button class="b-plain" id="pwCancel">關閉</button>
+    <button class="b-red" id="pwGo">執行</button></span>
+  </div>
+</div></div>
+
+<div id="dlgOpen" class="dlg"><div class="dlg-box">
+  <h2>🌐 開啟網址或程式</h2>
+  <div class="opt">
+    <label class="field">網址、程式名稱或完整路徑
+      <input id="opTarget" type="text" placeholder="例如 https://scratch.mit.edu 或 notepad 或 C:\Program Files\...\xxx.exe"></label>
+    <label class="field">參數（可不填）
+      <input id="opArgs" type="text" placeholder="例如要用程式打開的檔案"></label>
+    <div id="opRecentBox" class="field">最近用過的（點一下帶入）
+      <div class="chlist" id="opRecent"></div></div>
+    <p style="margin-top:10px">程式要在學生電腦上也有安裝、路徑相同才打得開。</p>
+    <div id="opResult" class="result"></div>
+  </div>
+  <div class="row" style="display:flex;justify-content:flex-end;gap:10px">
+    <button class="b-plain" id="opCancel">取消</button>
+    <button class="b-blue" id="opGo">🌐 開啟</button>
+  </div>
+</div></div>
+
+<div id="dlgApps" class="dlg"><div class="dlg-box" style="width:min(760px,94vw)">
+  <h2>✖ 關閉學生開的程式</h2>
+  <div class="row" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <button class="b-plain b-small" id="apScan">🔄 重新掃描</button>
+    <button class="b-plain b-small" id="apBrowsers">🌐 關閉所有瀏覽器</button>
+    <span id="apInfo" style="color:var(--muted);font-size:14px"></span>
+  </div>
+  <div id="apList" style="margin:12px 0;max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:10px"></div>
+  <label style="font-size:14px;display:flex;gap:8px;align-items:center"><input type="checkbox" id="apForce">
+    強制關閉（不詢問存檔，馬上關掉；不勾選時程式會像按 ✕ 一樣，可能跳出「是否存檔」）</label>
+  <p style="font-size:13px;color:var(--muted)">檔案總管、系統程式和學生端本身受保護，不會被關掉。</p>
+  <div class="row" style="display:flex;justify-content:flex-end;gap:10px">
+    <button class="b-plain" id="apCancel">關閉視窗</button>
+    <button class="b-red" id="apGo">✖ 關閉勾選的程式</button>
+  </div>
+</div></div>
+
+<div id="dlgNet" class="dlg"><div class="dlg-box">
+  <h2>🚫 網路管制（全班）</h2>
+  <div class="opt">
+    <div class="chlist" id="netMode">
+      <button class="b-plain" data-v="off">🌐 開放上網</button>
+      <button class="b-plain" data-v="block">⛔ 全部禁止上網</button>
+      <button class="b-plain" data-v="allow">✅ 只允許以下網站</button>
+      <button class="b-plain" data-v="deny">🚫 禁止以下網站</button>
+    </div>
+    <div id="netSitesBox" class="field" style="margin-top:14px"><span id="netSitesLabel"></span>
+      <textarea id="netSites" rows="6" style="width:100%;margin-top:6px;font:inherit;font-size:15px;padding:9px 12px;border:1px solid var(--line);border-radius:8px"
+        placeholder="一行一個，例如：&#10;scratch.mit.edu&#10;code.org&#10;（貼整個網址也可以，子網域會一起算進去）"></textarea></div>
+    <p id="netHint" style="margin-top:10px"></p>
+  </div>
+  <div class="row" style="display:flex;justify-content:flex-end;gap:10px">
+    <button class="b-plain" id="netCancel">取消</button>
+    <button class="b-blue" id="netGo">套用</button>
+  </div>
+</div></div>
+
+<div id="dlgNotice" class="dlg"><div class="dlg-box">
+  <h2>💬 傳訊息給學生</h2>
+  <div class="opt">
+    <p>對象：<b id="ntTarget"></b>。學生螢幕會跳出這段訊息。</p>
+    <textarea id="ntText" rows="4" maxlength="500" style="width:100%;font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:8px"></textarea>
+    <div class="quick" id="ntQuick">
+      <button class="b-plain">請先存檔</button><button class="b-plain">還剩 5 分鐘</button>
+      <button class="b-plain">請看白板</button><button class="b-plain">請保持安靜</button>
+      <button class="b-plain">請把作業放到桌面「繳交作業」資料夾</button>
+    </div>
+  </div>
+  <div class="row" style="display:flex;justify-content:flex-end;gap:10px">
+    <button class="b-plain" id="ntCancel">取消</button>
+    <button class="b-blue" id="ntGo">💬 送出</button>
+  </div>
+</div></div>
+
+<div id="dlgCd" class="dlg"><div class="dlg-box">
+  <h2>⏱ 倒數計時</h2>
+  <div class="opt">
+    <p>對象：<b id="cdTarget"></b>。學生螢幕右上角會顯示倒數，最後一分鐘變紅色，時間到會提示。</p>
+    <div class="row" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">
+      <label class="field" style="margin:0">分<input id="cdMin" type="number" min="0" max="600" value="10" style="width:110px"></label>
+      <label class="field" style="margin:0">秒<input id="cdSec" type="number" min="0" max="59" value="0" style="width:110px"></label>
+    </div>
+    <div class="quick" id="cdQuick">
+      <button class="b-plain" data-m="1">1 分</button><button class="b-plain" data-m="3">3 分</button>
+      <button class="b-plain" data-m="5">5 分</button><button class="b-plain" data-m="10">10 分</button>
+      <button class="b-plain" data-m="15">15 分</button><button class="b-plain" data-m="30">30 分</button>
+    </div>
+    <label class="field">顯示的文字（可不填，例如「繳交作業」）
+      <input id="cdLabel" type="text" maxlength="30"></label>
+  </div>
+  <div class="row" style="display:flex;justify-content:flex-end;gap:10px">
+    <button class="b-plain" id="cdCancel">取消</button>
+    <button class="b-blue" id="cdGo">⏱ 開始倒數</button>
+  </div>
+</div></div>
+
+<div id="dlgCh" class="dlg"><div class="dlg-box">
+  <h2>📡 頻道（教室）</h2>
+  <div class="opt">
+    <p>老師端只會看到、控制<b>同一個頻道</b>的學生機。學生機的頻道是在安裝學生端時輸入的。<br>
+       每間電腦教室用不同的數字（1～999），數量不限。</p>
+    <label class="field">頻道號碼
+      <input id="chNum" type="number" min="1" max="999" style="width:140px"></label>
+    <label class="field">這個頻道的名稱（可不填，例如「301 電腦教室」）
+      <input id="chNameIn" type="text" maxlength="30"></label>
+    <div id="chKnownBox" class="field">之前用過的頻道
+      <div class="chlist" id="chKnown"></div></div>
+    <div class="field" style="border-top:1px solid #e5e7eb;padding-top:12px;margin-top:6px">
+      <b>🔑 配對金鑰（選用）</b>
+      <p id="pkStatus" style="margin:6px 0"></p>
+      <div id="pkHelp" style="font-size:13px;color:#555;line-height:1.6;margin-bottom:8px"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="b-blue b-small" id="pkOn">啟用配對金鑰</button>
+        <button class="b-plain b-small" id="pkFile">產生學生端配對檔</button>
+        <button class="b-plain b-small" id="pkUnpair">產生「解除配對」檔</button>
+        <button class="b-plain b-small" id="pkOff">停用</button>
+        <button class="b-plain b-small" id="pkNew">重新產生金鑰…</button>
+      </div>
+    </div>
+  </div>
+  <div class="row" style="display:flex;justify-content:flex-end;gap:10px">
+    <button class="b-plain" id="chCancel">取消</button>
+    <button class="b-blue" id="chGo">確定</button>
+  </div>
+</div></div>
+
+<div id="dlgCollect" class="dlg"><div class="dlg-box">
+  <h2>📥 收作業</h2>
+  <div class="opt">
+    <p>會收走學生桌面「<b>繳交作業</b>」資料夾裡的所有檔案，每位學生一個資料夾。請先提醒學生把檔案<b>存檔並關閉</b>。</p>
+    <label class="field">這次作業的名稱（會成為資料夾名稱）
+      <input id="colName" type="text" maxlength="60"></label>
+    <div class="field">存放位置
+      <div class="row"><div class="pathline" id="colPath" style="flex:1"></div>
+      <button class="b-plain b-small" id="colChange">變更…</button>
+      <button class="b-plain b-small" id="colOpen">📂 開啟</button></div></div>
+  </div>
+  <div class="row" style="display:flex;justify-content:flex-end;gap:10px">
+    <button class="b-plain" id="colCancel">取消</button>
+    <button class="b-blue" id="colGo">📥 開始收作業</button>
+  </div>
+</div></div>
+
+<div id="dlgSend" class="dlg"><div class="dlg-box">
+  <h2>📤 發作業</h2>
+  <div class="opt">
+    <h3>發同一份檔案（全班，或勾選的學生）</h3>
+    <p>每台學生機都收到一樣的檔案，存在學生桌面的「老師傳來的檔案」。</p>
+    <div class="row"><button class="b-blue b-small" id="sendAll">選擇檔案並發給全班</button></div>
+  </div>
+  <div class="opt">
+    <h3>依資料夾個別分派給每個學生</h3>
+    <p>選一個資料夾，裡面<b>每位學生一個子資料夾</b>（收作業時會自動建好，也可以按下面的「建立學生資料夾」）。每個學生<b>只會收到自己子資料夾裡的檔案</b>，看不到別人的。可以先「開啟資料夾」，放進批改後的檔案或每人不同版本的題目，再按「個別分派」。學生會在桌面「老師發回的作業」看到。</p>
+    <div class="row">
+      <select id="batchSel"></select>
+      <button class="b-plain b-small" id="batchOpen">📂 開啟資料夾</button>
+      <button class="b-blue b-small" id="batchSend">個別分派</button>
+    </div>
+    <div class="pathline" id="batchPath"></div>
+    <div class="row" style="margin-top:10px">
+      <button class="b-plain b-small" id="batchPrep">🗂️ 建立學生資料夾（先放題目再分派）</button>
+    </div>
+    <div id="retResult" class="result"></div>
+  </div>
+  <div class="row" style="display:flex;justify-content:flex-end"><button class="b-plain b-small" id="dlgClose">關閉</button></div>
+</div></div>
+
+<footer style="position:fixed;left:0;right:0;bottom:0;padding:6px 24px;font-size:12px;color:#9aa1ab;background:rgba(244,245,247,.92);z-index:4;pointer-events:none">
+  ClassLite 電腦教室 v2.6　© 2026 斗六國中資訊組 王富昌　｜　免費使用，歡迎轉傳（請保留版權宣告），不得販售
+</footer>
+<div id="modal" class="modal">
+  <div class="modal-top"><b id="mName"></b><span id="mUser" style="opacity:.7"></span><div class="spacer"></div>
+    <button class="b-plain b-small" id="mDemo">🎬 示範給全班看</button>
+    <button class="b-plain b-small" id="mSnap">📷 截圖這台</button>
+    <button class="b-plain b-small" id="mPower">⏻ 這台關機…</button>
+    <button class="b-plain b-small" id="mSend">📤 傳檔案給這台</button>
+    <button class="b-plain b-small" id="mClose">關閉 ✕</button></div>
+  <div class="modal-body"><img id="mImg" alt=""></div>
+</div>
+<div id="toast" class="toast"></div>
+<button id="cdFloat" class="b-red" style="display:none;position:fixed;right:24px;bottom:44px;z-index:30;padding:12px 18px;border-radius:999px;font-size:16px;box-shadow:0 6px 20px rgba(0,0,0,.25)"></button>
+<div id="gone" class="gone"><div id="goneText"></div></div>
+
+<script>
+const $ = id => document.getElementById(id);
+let state = { students: [], broadcasting: false, locked: false };
+const cards = new Map();   // host(lower) -> {el, img, ver, s}
+let focusId = 0, focusVer = -1, quitting = false;
+let dragging = null, editing = null, renameMode = false;
+
+function toast(msg, ms = 2600) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), ms);
+}
+
+async function post(url, body) {
+  const opt = { method: 'POST' };
+  if (body !== undefined) { opt.body = JSON.stringify(body); opt.headers = { 'Content-Type': 'application/json' }; }
+  let r;
+  try { r = await fetch(url, opt); }
+  catch (e) {
+    // Teacher alive? Then a browser add-on (ad / tracking blocker) stopped the request.
+    let alive = false;
+    try { alive = (await fetch('/api/version', { cache: 'no-store' })).ok; } catch (e2) {}
+    throw new Error(alive
+      ? '這個動作被瀏覽器的外掛（例如廣告封鎖、防追蹤）擋住了。請把 127.0.0.1 加入外掛的允許清單，或換一個沒有外掛的瀏覽器。'
+      : '老師端沒有回應，可能已經停止。請重新開啟老師端再試一次。');
+  }
+  if (!r.ok) {
+    const t = (await r.text()).trim();
+    throw new Error(r.status === 404 ? '老師端版本太舊，請重新開啟新版老師端' : t);
+  }
+  return r.json();
+}
+
+// ---- seat grid geometry ----
+const board = $('board');
+function cw() { return parseInt(getComputedStyle(board).getPropertyValue('--cw')); }
+const GAP = 12;
+function cellW() { return cw() + GAP; }
+function cellH() { return Math.round(cw() * 9 / 16) + 38 + GAP; }
+function place(el, x, y) { el.style.left = (x * cellW()) + 'px'; el.style.top = (y * cellH()) + 'px'; }
+function sizeBoard() {
+  let mx = 0, my = 0;
+  for (const c of cards.values()) { mx = Math.max(mx, c.s.x); my = Math.max(my, c.s.y); }
+  board.style.width = ((mx + 2) * cellW()) + 'px';
+  board.style.height = ((my + 2) * cellH()) + 'px';
+}
+
+let savedSize = 200;
+try { savedSize = parseInt(localStorage.getItem('cardSize')) || 200; } catch (e) {}
+board.style.setProperty('--cw', savedSize + 'px');
+$('size').value = savedSize;
+$('size').oninput = () => {
+  board.style.setProperty('--cw', $('size').value + 'px');
+  try { localStorage.setItem('cardSize', $('size').value); } catch (e) {}
+  for (const c of cards.values()) place(c.el, c.s.x, c.s.y);
+  sizeBoard();
+};
+
+function makeCard(key) {
+  const el = document.createElement('div');
+  el.className = 'card';
+  el.innerHTML = '<label class="selbox" title="勾選：只對選取的學生操作"><input type="checkbox"></label><div class="badges"></div><div class="shot" title="點一下放大"></div><div class="meta" title="雙擊改名"><span class="n"></span><span class="hw" style="display:none"></span><span class="u"></span><button class="e" title="改名">✏️</button><button class="x" title="移除這個座位">✕</button></div>';
+  const c = { el, img: null, ver: -1, s: null, key, n: el.querySelector('.n') };
+  el.querySelector('.x').onclick = async ev => {
+    ev.stopPropagation();
+    if (!confirm('要從座位表移除「' + c.s.name + '」嗎？')) return;
+    await post('/api/forget', { host: c.s.host }); poll();
+  };
+  const cb = el.querySelector('.selbox input');
+  cb.onchange = () => { toggleSel(c.key, cb.checked); };
+  el.querySelector('.selbox').onpointerdown = ev => ev.stopPropagation();
+  el.querySelector('.meta').ondblclick = ev => { ev.stopPropagation(); startRename(c); };
+  el.querySelector('.e').onclick = ev => { ev.stopPropagation(); startRename(c); };
+  el.addEventListener('pointerdown', ev => startDrag(ev, c));
+  board.appendChild(el);
+  cards.set(key, c);
+  return c;
+}
+
+function render() {
+  $('ch').textContent = state.channel;
+  $('chName').textContent = state.channelName ? '　' + state.channelName : '';
+  document.title = 'ClassLite 頻道 ' + state.channel + (state.channelName ? ' ' + state.channelName : '');
+  $('ver').textContent = 'v' + state.version;
+  $('count').textContent = state.online;
+  const absent = state.students.filter(s => !s.online).length;
+  $('absent').textContent = absent ? `　未連線 ${absent} 台` : '';
+  $('bLive').classList.toggle('show', state.broadcasting);
+  $('bLock').classList.toggle('show', state.locked);
+  $('bFw').classList.toggle('show', !state.firewallOK);
+
+  const on = state.broadcasting, win = state.windowed;
+  const b = $('btnBcast'), w = $('btnWin');
+  if (!on) {
+    b.className = 'b-blue'; b.lastElementChild.textContent = '全螢幕廣播';
+    w.className = 'b-line'; w.lastElementChild.textContent = '視窗廣播';
+  } else if (!win) {
+    b.className = 'b-red'; b.lastElementChild.textContent = '停止廣播';
+    w.className = 'b-line'; w.lastElementChild.textContent = '改成視窗廣播';
+  } else {
+    w.className = 'b-red'; w.lastElementChild.textContent = '停止廣播';
+    b.className = 'b-line'; b.lastElementChild.textContent = '改成全螢幕';
+  }
+  const who = state.bcastAll ? '全班' : `${state.watchingCount} 台`;
+  const what = state.demoName ? `「${state.demoName.replace(/</g, '&lt;')}」的畫面（學生示範）` : '你的畫面';
+  $('liveText').innerHTML = win
+    ? `正在<b>視窗廣播</b>${what}給${who}：學生可以自己調整視窗大小，也可以同時操作電腦。`
+    : `正在<b>全螢幕廣播</b>${what}給${who}，學生的鍵盤滑鼠已鎖定。`;
+  if (!state.demoName && state.watchingCount > 0) {
+    const notes = [];
+    if (state.mcast) {
+      const m = state.mcastCount || 0;
+      notes.push(m ? `群播 ${m} 台` : '群播還沒接通（先用一般方式傳送）');
+    }
+    if (state.oldCount) notes.push(`${state.oldCount} 台是舊版學生端，更新到最新版會更順`);
+    if (notes.length) $('liveText').innerHTML += `<br><small style="opacity:.75">${notes.join('；')}</small>`;
+  }
+  const l = $('btnLock');
+  const sel = selIds();
+  const selLocked = sel.length && sel.every(id => (state.students.find(x => x.id === id) || {}).locked);
+  if (sel.length) {
+    l.className = selLocked ? 'b-red' : 'b-dark';
+    l.lastElementChild.textContent = selLocked ? `解除黑屏（選取 ${sel.length} 台）` : `黑屏（選取 ${sel.length} 台）`;
+  } else {
+    l.className = state.locked ? 'b-red' : 'b-dark';
+    l.lastElementChild.textContent = state.locked ? '解除黑屏' : '黑屏肅靜';
+  }
+  $('bLock').querySelector('div:nth-child(2)').innerHTML = state.lockAll ? '全班<b>黑屏中</b>，學生無法操作電腦。' : `<b>${state.lockedCount} 台黑屏中</b>，這些學生無法操作電腦。`;
+  // selection bar
+  const nSel = selected.size;
+  $('bSel').classList.toggle('show', nSel > 0);
+  if (nSel) $('selText').innerHTML = `<b>已選取 ${nSel} 台</b>（其中 ${sel.length} 台連線中）：廣播、黑屏、傳檔、關機、開網址、關程式、截圖、收作業、傳訊息、倒數、遠端開機都<b>只對選取的電腦</b>。網路管制仍是全班。`;
+  // countdown bar
+  const cd = state.countdown;
+  {
+    const b = $('btnCd');
+    if (cd) {
+      const t = cd.left > 0 ? `${String(Math.floor(cd.left / 60)).padStart(2, '0')}:${String(cd.left % 60).padStart(2, '0')}` : '時間到';
+      b.innerHTML = cd.left > 0 ? `⏹ 停止倒數 <b>${t}</b>` : '⏹ 關閉「時間到」';
+      b.classList.add('b-red'); b.classList.remove('b-plain');
+      b.title = '馬上停止，學生畫面上的倒數會消失';
+      $('cdFloat').innerHTML = b.innerHTML;
+      $('cdFloat').style.display = '';
+    } else {
+      b.innerHTML = '⏱ 倒數計時';
+      $('cdFloat').style.display = 'none';
+      b.classList.add('b-plain'); b.classList.remove('b-red');
+      b.title = '';
+    }
+  }
+  $('bCd').classList.toggle('show', !!cd);
+  if (cd) {
+    const mm = String(Math.floor(cd.left / 60)).padStart(2, '0'), ss = String(cd.left % 60).padStart(2, '0');
+    $('cdText').innerHTML = cd.left > 0
+      ? `倒數中${cd.label ? '「' + cd.label.replace(/</g, '&lt;') + '」' : ''}：<b class="t">${mm}:${ss}</b>　${cd.all ? '全班' : cd.count + ' 台'}`
+      : `<b>時間到！</b>學生畫面上的「時間到」幾秒後會自動消失，也可以按「關閉」。`;
+  }
+  // guard notices
+  const gd = state.guarded || [];
+  $('bGuard').classList.toggle('show', gd.length > 0);
+  if (gd.length) $('guardText').innerHTML = `<b>這些電腦的學生端被關閉過，已自動重新啟動：</b>` +
+    gd.slice(-10).map(g => `${g.name.replace(/</g, '&lt;')}（${new Date(g.at).toTimeString().slice(0, 5)}）`).join('、');
+  if (document.activeElement !== $('lockText')) $('lockText').value = state.lockText || '';
+
+  $('empty').style.display = state.students.length ? 'none' : 'block';
+  $('tools').style.display = state.students.length ? 'flex' : 'none';
+  $('bRen').classList.toggle('show', renameMode);
+  const olds = state.oldStudents || [];
+  $('bOld').classList.toggle('show', olds.length > 0);
+  renderPairing();
+  if (olds.length) $('oldText').innerHTML = `<b>有 ${olds.length} 台學生端是舊版</b>（需要 v${state.minStudent} 以上），部分功能可能不正常（例如開啟網址沒反應）。請在這些電腦用新版「ClassLite學生端.exe」雙擊，選「是」重新安裝：<br><small>${olds.slice(0, 12).join('、').replace(/</g, '&lt;')}${olds.length > 12 ? ' …' : ''}</small>`;
+  const nm = (state.net && state.net.mode) || 'off';
+  $('bNet').classList.toggle('show', nm !== 'off');
+  if (nm !== 'off') {
+    const sites = (state.net.sites || []);
+    const short = sites.slice(0, 6).join('、') + (sites.length > 6 ? ` 等 ${sites.length} 個` : '');
+    $('netText').innerHTML = { block: '<b>網路管制中：全部禁止上網</b>（校內網路仍可用）',
+      allow: `<b>網路管制中：只允許</b> ${short}`, deny: `<b>網路管制中：禁止</b> ${short}` }[nm];
+  }
+  $('btnNet').className = nm !== 'off' ? 'b-red b-small' : 'b-plain b-small';
+  const cs = state.collect;
+  $('bHw').classList.toggle('show', !!cs);
+  if (cs) {
+    let t = `<b>收作業</b>（${cs.batch}）　<span class="stat">已交 <b>${cs.done}</b> 台</span>，共 ${cs.files} 個檔案`;
+    if (cs.empty) t += `　｜　沒交 ${cs.empty} 台`;
+    if (cs.waiting) t += `　｜　⏳ 收作業中 ${cs.waiting} 台`;
+    if (cs.noReply) t += `　｜　⚠️ 沒回應 ${cs.noReply} 台`;
+    if (cs.offline) t += `　｜　未連線 ${cs.offline} 台`;
+    if (cs.error) t += `<br><b style="color:#b91c1c">❌ ${cs.error.replace(/</g, '&lt;')}</b>`;
+    if (cs.skipped) t += `<br><small>⚠️ 有 ${cs.skipped} 位學生的部分檔案沒收到（通常是檔案還開著），滑鼠移到卡片上的 ⚠️ 可以看是哪些。請學生關掉檔案後再收一次。</small>`;
+    $('hwText').innerHTML = t;
+  }
+  const rb = $('btnRename');
+  rb.className = renameMode ? 'b-red' : 'b-plain';
+  rb.lastElementChild.textContent = renameMode ? '完成改名' : '改名';
+  if (document.activeElement !== $('optQ')) $('optQ').value = state.quality;
+  if (document.activeElement !== $('optFit')) $('optFit').value = state.fit;
+  if (document.activeElement !== $('optM')) $('optM').value = state.mcast ? '1' : '0';
+  const scr = (state.studentScreens || []).map(x => x.size + (state.studentScreens.length > 1 ? `（${x.count} 台）` : '')).join('、');
+  $('resInfo').textContent = `你的螢幕 ${state.teacherScreen}` + (scr ? `　學生螢幕 ${scr}` : '');
+  const seen = new Set();
+  for (const s of state.students) {
+    const key = s.host.toLowerCase();
+    seen.add(key);
+    const c = cards.get(key) || makeCard(key);
+    c.s = s;
+    c.el.classList.toggle('off', !s.online);
+    c.el.classList.toggle('sel', selected.has(key));
+    c.el.querySelector('.selbox input').checked = selected.has(key);
+    const bd = [];
+    if (s.demo) bd.push('🎬 示範中');
+    if (s.watching) bd.push('📺');
+    if (s.locked) bd.push('🌑');
+    if (!s.online && s.hasMac) bd.push('⚡');
+    const bdEl = c.el.querySelector('.badges');
+    const bdHtml = bd.map(x => `<span>${x}</span>`).join('');
+    if (bdEl.innerHTML !== bdHtml) bdEl.innerHTML = bdHtml;
+    if (editing !== c) c.n.textContent = s.name;
+    c.n.title = s.name === s.host ? s.host : s.name + '（電腦名稱 ' + s.host + '）';
+    c.el.querySelector('.u').textContent = s.online ? s.user : '';
+    const hb = c.el.querySelector('.hw');
+    const st = s.hw && s.hw.state;
+    if (st && st !== 'offline') {
+      const label = { done: `📥 ${s.hw.files} 個`, empty: '📥 沒交', waiting: '⏳ 收作業中', noreply: '⚠️ 沒回應' }[st] || '';
+      const warn = s.hw.skipped && s.hw.skipped.length;
+      hb.className = 'hw ' + (warn ? 'warn' : st);
+      hb.textContent = label + (warn ? ' ⚠️' : '');
+      hb.title = warn ? '有檔案沒收到（可能還開著沒關）：\n' + s.hw.skipped.join('\n') : '';
+      hb.style.display = '';
+      c.el.querySelector('.u').style.display = 'none';
+    } else { hb.style.display = 'none'; c.el.querySelector('.u').style.display = ''; }
+    c.el.querySelector('.x').style.display = s.online ? 'none' : '';
+    const box = c.el.querySelector('.shot');
+    if (!s.online) {
+      if (c.img) { c.img.remove(); c.img = null; c.ver = -1; }
+      box.textContent = '未連線';
+    } else if (s.ver > 0 && s.ver !== c.ver) {
+      c.ver = s.ver;
+      if (!c.img) { c.img = new Image(); box.textContent = ''; box.appendChild(c.img); }
+      c.img.src = '/api/thumb?id=' + s.id + '&v=' + s.ver;
+    } else if (!c.img) box.textContent = '等待畫面…';
+    if (dragging !== c) place(c.el, s.x, s.y);
+  }
+  for (const [k, c] of cards) if (!seen.has(k)) { c.el.remove(); cards.delete(k); }
+  sizeBoard();
+
+  if (focusId) {
+    const s = state.students.find(x => x.id === focusId);
+    if (!s) { closeModal(); toast('這台學生機已離線'); }
+    else if (s.ver !== focusVer) { focusVer = s.ver; $('mImg').src = '/api/thumb?id=' + s.id + '&v=' + s.ver; }
+  }
+}
+
+async function poll() {
+  if (quitting) return;
+  let fresh;
+  try {
+    const r = await fetch('/api/state');
+    fresh = await r.json();
+  } catch (e) {
+    if (!switchingTo) $('goneText').innerHTML = '老師端程式沒有在執行。<br><small>請重新開啟「老師端」。</small>';
+    $('gone').classList.add('show');
+    return;
+  }
+  if (switchingTo) {
+    if (fresh.channel !== switchingTo) return; // still the old one
+    switchingTo = 0;
+    for (const c of cards.values()) c.el.remove();
+    cards.clear();
+    toast(`已切換到頻道 ${fresh.channel}`);
+  }
+  state = fresh;
+  $('gone').classList.remove('show');
+  if (!state.channelChosen && !askedChannel) { // first run of this teacher PC
+    askedChannel = true;
+    setTimeout(() => { $('btnCh').click(); toast('第一次使用：請先確認這台老師機要管理的頻道（教室）', 6000); }, 300);
+  }
+  try { render(); } catch (e) { console.error(e); } // a display hiccup is not "teacher not running"
+}
+setInterval(poll, 1000);
+poll();
+
+// ---- drag to arrange seats ----
+function startDrag(ev, c) {
+  if (ev.button !== 0 || editing === c || ev.target.closest('.x, .e, .selbox') || ev.target.tagName === 'INPUT') return;
+  const ctrlClick = ev.ctrlKey || ev.metaKey;
+  const onPicture = !!ev.target.closest('.shot');
+  const r0 = board.getBoundingClientRect();
+  const startX = ev.clientX, startY = ev.clientY;
+  const offX = ev.clientX - c.el.offsetLeft - r0.left, offY = ev.clientY - c.el.offsetTop - r0.top;
+  let moved = false;
+  const slot = $('slot');
+  const cell = () => {
+    const r = board.getBoundingClientRect();
+    const x = Math.max(0, Math.round((ev2.clientX - r.left - offX) / cellW()));
+    const y = Math.max(0, Math.round((ev2.clientY - r.top - offY) / cellH()));
+    return [x, y];
+  };
+  let ev2 = ev;
+  const onMove = e => {
+    ev2 = e;
+    if (!moved && Math.hypot(e.clientX - startX, e.clientY - startY) < 6) return;
+    if (!moved) { moved = true; dragging = c; c.el.classList.add('dragging'); c.el.setPointerCapture(ev.pointerId); }
+    const r = board.getBoundingClientRect();
+    c.el.style.left = (e.clientX - r.left - offX) + 'px';
+    c.el.style.top = (e.clientY - r.top - offY) + 'px';
+    const [x, y] = cell();
+    slot.style.display = 'block';
+    slot.style.height = (cellH() - GAP) + 'px';
+    place(slot, x, y);
+    // grow the board while dragging toward the edge
+    board.style.width = Math.max(board.offsetWidth, (x + 2) * cellW()) + 'px';
+    board.style.height = Math.max(board.offsetHeight, (y + 2) * cellH()) + 'px';
+  };
+  const onUp = async () => {
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    slot.style.display = 'none';
+    if (!moved) {
+      if (ctrlClick) toggleSel(c.key, !selected.has(c.key));
+      else if (renameMode) startRename(c);
+      else if (onPicture && c.s.online && !editing) openModal(c.s.id);
+      return;
+    }
+    const [x, y] = cell();
+    c.el.classList.remove('dragging');
+    // optimistic: swap locally, then save
+    const other = [...cards.values()].find(o => o !== c && o.s.x === x && o.s.y === y);
+    if (other) { other.s.x = c.s.x; other.s.y = c.s.y; place(other.el, other.s.x, other.s.y); }
+    c.s.x = x; c.s.y = y; place(c.el, x, y);
+    dragging = null;
+    try { await post('/api/move', { host: c.s.host, x, y }); } catch (e) { toast('座位沒有存到：' + e.message); }
+    poll();
+  };
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+}
+
+// ---- rename ----
+function setRenameMode(on) {
+  renameMode = on;
+  document.body.classList.toggle('renaming', on);
+  if (on) { closeModal(); toast('改名模式：點卡片改名，Enter 跳下一台', 3500); }
+  render();
+}
+$('btnRename').onclick = () => setRenameMode(!renameMode);
+
+// cards in seat order: row by row, left to right
+function seatOrder() {
+  return [...cards.values()].sort((a, b) => a.s.y - b.s.y || a.s.x - b.s.x);
+}
+
+function startRename(c) {
+  if (editing) return;
+  editing = c;
+  c.el.classList.add('editing');
+  c.el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  const n = c.n;
+  const inp = document.createElement('input');
+  inp.value = c.s.name;
+  inp.maxLength = 40;
+  inp.placeholder = c.s.host;
+  n.replaceWith(inp);
+  inp.focus(); inp.select();
+  let done = false;
+  const finish = async (save, step = 0) => {
+    if (done) return; done = true;
+    inp.replaceWith(n);
+    editing = null;
+    c.el.classList.remove('editing');
+    if (step) { // jump to the next / previous seat right away
+      const order = seatOrder(); const i = order.indexOf(c);
+      const nx = order[(i + step + order.length) % order.length];
+      if (nx && nx !== c) setTimeout(() => startRename(nx), 0);
+    }
+    if (save && inp.value.trim() !== c.s.name) {
+      const v = inp.value.trim();
+      n.textContent = v || c.s.host;
+      try { await post('/api/rename', { host: c.s.host, name: v }); toast(v ? '已改名為「' + v + '」' : '已改回電腦名稱'); }
+      catch (e) { toast('改名失敗：' + e.message); }
+    }
+    poll();
+  };
+  inp.onkeydown = e => {
+    e.stopPropagation();
+    if (e.key === 'Enter') { e.preventDefault(); finish(true, renameMode ? 1 : 0); }
+    else if (e.key === 'Tab') { e.preventDefault(); finish(true, e.shiftKey ? -1 : 1); }
+    else if (e.key === 'Escape') { finish(false); if (renameMode) setRenameMode(false); }
+  };
+  inp.onblur = () => finish(true);
+  inp.onpointerdown = e => e.stopPropagation();
+}
+
+async function saveOptions() {
+  try {
+    await post('/api/options', { quality: $('optQ').value, fit: $('optFit').value, mcast: $('optM').value === '1' });
+    toast(state.broadcasting ? '已套用，學生畫面馬上更新' : '已儲存，下次廣播會使用這個設定');
+    poll();
+  } catch (e) { toast('設定失敗：' + e.message); }
+}
+$('optQ').onchange = saveOptions;
+$('optFit').onchange = saveOptions;
+$('optM').onchange = () => {
+  if ($('optM').value === '1' && !confirm('群播會由交換器把畫面複製到網段裡的每個網路孔。\n\n如果電腦教室沒有獨立的網段（VLAN），全校網路和無線基地台都會收到，可能讓 Wi-Fi 變慢。\n\n確定要改用群播嗎？')) {
+    $('optM').value = '0';
+    return;
+  }
+  saveOptions();
+};
+
+$('btnArrange').onclick = async () => {
+  if (!confirm('要依名稱重新排列全部座位嗎？\n（改過的名稱會保留，只有位置會重排）')) return;
+  await post('/api/arrange'); poll();
+};
+
+function openModal(id) {
+  const s = state.students.find(x => x.id === id); if (!s) return;
+  focusId = id; focusVer = -1;
+  $('mName').textContent = s.name; $('mUser').textContent = (s.name !== s.host ? s.host + '　' : '') + s.user + '　' + s.ip;
+  $('mImg').src = '/api/thumb?id=' + id + '&v=' + s.ver;
+  $('modal').classList.add('show');
+  post('/api/focus?id=' + id).catch(() => {});
+}
+function closeModal() { focusId = 0; $('modal').classList.remove('show'); }
+setInterval(() => { if (focusId) post('/api/focus?id=' + focusId).catch(() => {}); }, 1500);
+$('mClose').onclick = closeModal;
+$('modal').onclick = e => { if (e.target.id === 'modal' || e.target.classList.contains('modal-body')) closeModal(); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !editing) { closeModal(); $('dlgSend').classList.remove('show'); $('dlgCollect').classList.remove('show'); $('dlgCh').classList.remove('show'); ['dlgPower', 'dlgOpen', 'dlgApps', 'dlgNet', 'dlgNotice', 'dlgCd'].forEach(hideDlg); } });
+
+// ---- selection ----
+const selected = new Set(); // seat keys (lower-case computer names)
+function toggleSel(key, on) { if (on) selected.add(key); else selected.delete(key); render(); }
+function selIds() {   // connected students that are selected
+  return state.students.filter(s => s.online && selected.has(s.host.toLowerCase())).map(s => s.id);
+}
+function selHosts() { return state.students.filter(s => selected.has(s.host.toLowerCase())).map(s => s.host); }
+function scopeText() {
+  const ids = selIds();
+  return selected.size ? `選取的 ${ids.length} 台` : `全班（${state.online} 台）`;
+}
+function needTargets() { // false (with a message) when a selection has nobody online
+  if (selected.size && !selIds().length) { toast('選取的電腦目前都沒有連線'); return false; }
+  if (!state.online) { toast('目前沒有學生機連線'); return false; }
+  return true;
+}
+function selectAll() { state.students.forEach(s => selected.add(s.host.toLowerCase())); render(); }
+$('btnSelAll').onclick = selectAll;
+
+async function setBcast(on, win, extra) {
+  await post('/api/broadcast?on=' + (on ? 1 : 0) + '&win=' + (win ? 1 : 0), Object.assign({ ids: selIds() }, extra || {}));
+  toast(!on ? '已停止廣播' : (win ? '視窗廣播中' : '全螢幕廣播中') + '：' + (extra && extra.keep ? '已切換' : scopeText()));
+  poll();
+}
+// Each button: start its mode, switch to its mode, or stop if it is the active one.
+function bcastButton(win) {
+  if (!state.broadcasting) { if (!needTargets()) return; return setBcast(true, win).catch(e => toast('失敗：' + e.message)); }
+  if (state.windowed === win) return setBcast(false, win).catch(e => toast('失敗：' + e.message));
+  return setBcast(true, win, { keep: true }).catch(e => toast('失敗：' + e.message));
+}
+async function setLock(on, ids) {
+  await post('/api/lock?on=' + (on ? 1 : 0), { ids: ids || [] });
+  toast((on ? '已黑屏：' : '已解除黑屏：') + (ids && ids.length ? `${ids.length} 台` : '全班'));
+  poll();
+}
+$('btnBcast').onclick = () => bcastButton(false);
+$('btnWin').onclick = () => bcastButton(true);
+$('btnLock').onclick = () => {
+  const ids = selIds();
+  if (selected.size) {
+    if (!ids.length) { toast('選取的電腦目前都沒有連線'); return; }
+    const allLocked = ids.every(id => (state.students.find(x => x.id === id) || {}).locked);
+    return setLock(!allLocked, ids).catch(e => toast('失敗：' + e.message));
+  }
+  return setLock(!state.locked).catch(e => toast('失敗：' + e.message));
+};
+document.querySelectorAll('[data-act]').forEach(b => b.onclick = async () => {
+  const a = b.dataset.act;
+  try {
+    if (a === 'bcast-off') await setBcast(false, false);
+    if (a === 'ren-off') setRenameMode(false);
+    if (a === 'pair-open') { $('btnCh').click(); }
+    if (a === 'hw-all') { await post('/api/open-folder', { batch: state.collect && state.collect.batch, all: true }); toast('已在老師電腦開啟「全部作業」：全班的檔案都在同一層，檔名前面是學生名稱'); }
+    if (a === 'hw-open') { await post('/api/open-folder', { batch: state.collect && state.collect.batch }); toast('已在老師電腦開啟資料夾'); }
+    if (a === 'hw-return') await openSendDialog(state.collect && state.collect.batch);
+    if (a === 'net-off') await applyNet('off', []);
+    if (a === 'sel-all') selectAll();
+    if (a === 'sel-none') { selected.clear(); render(); }
+    if (a === 'cd-stop') await stopCountdown();
+    if (a === 'guard-ok') { await post('/api/guard/clear'); poll(); }
+    if (a === 'net-edit') openNet();
+    if (a === 'hw-close') { await post('/api/homework/dismiss'); poll(); }
+    if (a === 'lock-off') await setLock(false);
+    if (a === 'fw') { toast('請在 Windows 的詢問視窗按「是」', 5000); const r = await post('/api/firewall'); toast(r.ok ? '防火牆已開放' : '防火牆沒有開放成功'); poll(); }
+  } catch (e) { toast('失敗：' + e.message); }
+});
+
+function uploadFiles(files, url, okMsg) {
+  if (!files.length) return;
+  const fd = new FormData();
+  files.forEach(f => fd.append('file', f, f.name));
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST', url);
+  xhr.upload.onprogress = e => { if (e.lengthComputable) toast('準備檔案中… ' + Math.round(e.loaded / e.total * 100) + '%', 4000); };
+  xhr.onload = () => {
+    if (xhr.status === 200) toast(okMsg(JSON.parse(xhr.responseText)), 5000);
+    else toast('傳送失敗：' + xhr.responseText, 5000);
+  };
+  xhr.onerror = () => toast('傳送失敗', 4000);
+  xhr.send(fd);
+}
+
+// 📥 收作業
+// ---- 🧰 class actions ----
+function hideDlg(id) { $(id).classList.remove('show'); }
+['dlgPower', 'dlgOpen', 'dlgApps', 'dlgNotice', 'dlgCd'].forEach(id => { $(id).onclick = e => { if (e.target.id === id) hideDlg(id); }; });
+function pickIn(groupId, btn) {
+  $(groupId).querySelectorAll('button').forEach(b => b.className = b === btn ? 'b-blue' : 'b-plain');
+}
+function picked(groupId) { const b = $(groupId).querySelector('.b-blue'); return b ? b.dataset.v : ''; }
+['pwAction', 'pwDelay'].forEach(g => $(g).querySelectorAll('button').forEach(b => b.onclick = () => pickIn(g, b)));
+
+// ⏻ power
+let powerTarget = 0;
+function openPower(id) {
+  powerTarget = id || 0;
+  const s = id && state.students.find(x => x.id === id);
+  $('pwTarget').textContent = s ? `只有「${s.name}」` : scopeText();
+  $('dlgPower').classList.add('show');
+}
+$('btnPower').onclick = () => { if (!needTargets()) return; openPower(0); };
+$('mPower').onclick = () => { if (focusId) { const id = focusId; closeModal(); openPower(id); } };
+$('pwCancel').onclick = () => hideDlg('dlgPower');
+$('pwGo').onclick = async () => {
+  const action = picked('pwAction'), delay = parseInt(picked('pwDelay'), 10);
+  const what = { shutdown: '關機', restart: '重新開機', logoff: '登出' }[action];
+  if (!confirm(`確定要讓 ${$('pwTarget').textContent} ${delay ? delay + ' 秒後' : '立即'}${what}嗎？`)) return;
+  try {
+    const r = await post('/api/power', { id: powerTarget, ids: powerTarget ? [] : selIds(), action, delay });
+    hideDlg('dlgPower');
+    toast(`已送出：${r.students} 台 ${delay ? delay + ' 秒後' : '立即'}${what}` + (delay ? '（反悔可按「取消關機」）' : ''), 6000);
+  } catch (e) { toast('失敗：' + e.message); }
+};
+$('pwAbort').onclick = async () => {
+  try { const r = await post('/api/power', { id: powerTarget, ids: powerTarget ? [] : selIds(), action: 'abort' }); toast(`已取消 ${r.students} 台的關機／登出`); }
+  catch (e) { toast('失敗：' + e.message); }
+};
+
+// 🌐 open
+$('btnOpen').onclick = async () => {
+  if (!needTargets()) return;
+  const r = await (await fetch('/api/open/recent')).json();
+  const box = $('opRecent'); box.innerHTML = '';
+  (r.recent || []).forEach(x => {
+    const [t, a] = x.split(' ||| ');
+    const b = document.createElement('button');
+    b.className = 'b-plain'; b.textContent = a ? `${t}  ${a}` : t;
+    b.onclick = () => { $('opTarget').value = t; $('opArgs').value = a || ''; };
+    box.appendChild(b);
+  });
+  $('opRecentBox').style.display = (r.recent || []).length ? '' : 'none';
+  $('opResult').classList.remove('show');
+  $('dlgOpen').classList.add('show');
+  setTimeout(() => $('opTarget').focus(), 50);
+};
+$('opCancel').onclick = () => hideDlg('dlgOpen');
+$('opTarget').onkeydown = e => { if (e.key === 'Enter') $('opGo').click(); };
+$('opGo').onclick = async () => {
+  const box = $('opResult');
+  try {
+    const r = await post('/api/open', { ids: selIds(), target: $('opTarget').value, args: $('opArgs').value });
+    box.innerHTML = `⏳ 已送出給 ${r.students} 台，等待學生機回報…`; box.classList.add('show');
+    $('opGo').disabled = true;
+    setTimeout(async () => {
+      $('opGo').disabled = false;
+      const x = await (await fetch('/api/open/result')).json();
+      const esc = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+      let h = `✅ 已開啟：<b>${x.ok}</b> 台`;
+      if (x.failed.length) h += `<br>❌ 開不起來：` + x.failed.map(f => `${esc(f.name)}（${esc(f.error)}）`).join('、');
+      if (x.noReply.length) h += `<br>⏳ 沒有回報：${esc(x.noReply.join('、'))}`;
+      if (x.old.length) h += `<br>⚠️ 學生端是舊版，可能沒開、也不會回報：${esc(x.old.join('、'))}，請用新版學生端重新安裝`;
+      box.innerHTML = h;
+    }, 3000);
+  } catch (e) { box.textContent = '失敗：' + e.message; box.classList.add('show'); }
+};
+
+// ✖ close programs
+let appsTimer = null;
+async function refreshApps() {
+  const r = await (await fetch('/api/apps')).json();
+  $('apInfo').textContent = `已回報 ${r.answered} / ${r.asked} 台`;
+  const keep = new Set([...$('apList').querySelectorAll('input:checked')].map(i => i.value.toLowerCase()));
+  const list = $('apList'); list.innerHTML = '';
+  if (!r.apps.length) { list.innerHTML = '<div style="padding:16px;color:var(--muted)">學生目前沒有開啟任何程式視窗。</div>'; return; }
+  r.apps.forEach(a => {
+    const row = document.createElement('label'); row.className = 'aprow';
+    const esc = t => t.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+    row.innerHTML = `<input type="checkbox" value="${esc(a.exe)}"><div><b>${esc(a.exe)}</b><div class="t">${esc(a.titles.join('　｜　'))}</div>
+      <div class="t">👤 ${esc(a.students.slice(0, 8).join('、'))}${a.students.length > 8 ? ' …' : ''}</div></div><span class="cnt">${a.count} 台</span>`;
+    row.querySelector('input').checked = keep.has(a.exe.toLowerCase());
+    list.appendChild(row);
+  });
+}
+async function scanApps() {
+  await post('/api/apps/scan', { ids: selIds() });
+  clearInterval(appsTimer);
+  let n = 0;
+  appsTimer = setInterval(() => { refreshApps(); if (++n > 6) clearInterval(appsTimer); }, 700);
+}
+$('btnApps').onclick = async () => {
+  if (!needTargets()) return;
+  $('apList').innerHTML = '<div style="padding:16px;color:var(--muted)">掃描中…</div>';
+  $('dlgApps').classList.add('show');
+  try { await scanApps(); } catch (e) { toast('失敗：' + e.message); }
+};
+$('apScan').onclick = () => scanApps().catch(e => toast('失敗：' + e.message));
+$('apCancel').onclick = () => { clearInterval(appsTimer); hideDlg('dlgApps'); };
+async function closeExes(exes, label) {
+  const force = $('apForce').checked;
+  if (!confirm(`要在${scopeText()}關閉 ${label} 嗎？` + (force ? '\n（強制關閉：沒存檔的資料會遺失）' : ''))) return;
+  try {
+    const r = await post('/api/apps/close', { ids: selIds(), exes, force });
+    toast(`已送出：${r.students} 台關閉 ${label}`);
+    setTimeout(() => scanApps().catch(() => {}), 1500);
+  } catch (e) { toast('失敗：' + e.message); }
+}
+$('apGo').onclick = () => {
+  const exes = [...$('apList').querySelectorAll('input:checked')].map(i => i.value);
+  if (!exes.length) { toast('請先勾選要關閉的程式'); return; }
+  closeExes(exes, exes.join('、'));
+};
+$('apBrowsers').onclick = async () => {
+  const r = await (await fetch('/api/browsers')).json();
+  closeExes(r.exes, '所有瀏覽器（Chrome、Edge、Firefox…）');
+};
+
+// 🚫 internet control
+const netHints = {
+  off: '學生可以正常上網。',
+  block: '學生的瀏覽器連不上任何外部網站；校內網路、老師機不受影響。',
+  allow: '只有清單裡的網站（和它的子網域）能開，其他都連不上。有些網站會用到別的網域（例如圖片、登入），打不開時把那個網域也加進來。',
+  deny: '清單裡的網站（和它的子網域）連不上，其他網站正常。',
+};
+let netSel = 'off';
+function showNetMode(m) {
+  netSel = m;
+  $('netMode').querySelectorAll('button').forEach(b => b.className = b.dataset.v === m ? 'b-blue' : 'b-plain');
+  const list = m === 'allow' || m === 'deny';
+  $('netSitesBox').style.display = list ? '' : 'none';
+  $('netSitesLabel').textContent = m === 'allow' ? '允許的網站' : '禁止的網站';
+  if (list) $('netSites').value = ((m === 'allow' ? state.allowSites : state.denySites) || []).join('\n');
+  $('netHint').textContent = netHints[m] + '　限制只對瀏覽器等遵守 Windows Proxy 設定的程式有效；老師端結束或斷線時會自動開放。';
+}
+$('netMode').querySelectorAll('button').forEach(b => b.onclick = () => showNetMode(b.dataset.v));
+function openNet() {
+  showNetMode((state.net && state.net.mode) || 'off');
+  $('dlgNet').classList.add('show');
+}
+$('btnNet').onclick = openNet;
+$('netCancel').onclick = () => hideDlg('dlgNet');
+$('dlgNet').onclick = e => { if (e.target.id === 'dlgNet') hideDlg('dlgNet'); };
+async function applyNet(mode, sites) {
+  const r = await post('/api/net', { mode, sites });
+  toast(mode === 'off' ? '已開放上網' : `已套用到 ${r.students} 台。已經開著的網頁可能要重新整理後才會被擋（也可以搭配「關閉所有瀏覽器」）`, 6000);
+  poll();
+}
+$('netGo').onclick = async () => {
+  try {
+    await applyNet(netSel, netSel === 'allow' || netSel === 'deny' ? [$('netSites').value] : []);
+    hideDlg('dlgNet');
+  } catch (e) { toast('失敗：' + e.message, 5000); }
+};
+
+// 💬 message
+$('btnNotice').onclick = () => {
+  if (!needTargets()) return;
+  $('ntTarget').textContent = scopeText();
+  $('dlgNotice').classList.add('show');
+  setTimeout(() => $('ntText').focus(), 50);
+};
+$('ntQuick').querySelectorAll('button').forEach(b => b.onclick = () => { $('ntText').value = b.textContent; $('ntText').focus(); });
+$('ntCancel').onclick = () => hideDlg('dlgNotice');
+$('ntGo').onclick = async () => {
+  try {
+    const r = await post('/api/notice', { ids: selIds(), text: $('ntText').value });
+    hideDlg('dlgNotice'); toast(`訊息已送到 ${r.students} 台`);
+  } catch (e) { toast('失敗：' + e.message); }
+};
+
+// ⏱ countdown
+async function stopCountdown() {
+  try { await post('/api/countdown', { seconds: 0 }); toast('已停止倒數，學生畫面上的倒數已消失'); poll(); }
+  catch (e) { toast('失敗：' + e.message); }
+}
+$('cdFloat').onclick = stopCountdown;
+$('btnCd').onclick = () => {
+  if (state.countdown) { stopCountdown(); return; }
+  if (!needTargets()) return;
+  $('cdTarget').textContent = scopeText();
+  $('dlgCd').classList.add('show');
+};
+$('cdQuick').querySelectorAll('button').forEach(b => b.onclick = () => { $('cdMin').value = b.dataset.m; $('cdSec').value = 0; });
+$('cdCancel').onclick = () => hideDlg('dlgCd');
+$('cdGo').onclick = async () => {
+  const sec = (parseInt($('cdMin').value, 10) || 0) * 60 + (parseInt($('cdSec').value, 10) || 0);
+  if (sec <= 0) { toast('請輸入倒數時間'); return; }
+  try {
+    const r = await post('/api/countdown', { ids: selIds(), seconds: sec, label: $('cdLabel').value });
+    hideDlg('dlgCd'); toast(`已在 ${r.students} 台開始倒數`); poll();
+  } catch (e) { toast('失敗：' + e.message); }
+};
+
+// 🌑 black-screen text
+$('lockText').onchange = async () => {
+  try { await post('/api/locktext', { text: $('lockText').value }); toast('黑屏文字已更新'); poll(); }
+  catch (e) { toast('失敗：' + e.message); }
+};
+$('lockText').onkeydown = e => { if (e.key === 'Enter') $('lockText').blur(); };
+
+// ⚡ wake up
+$('btnWake').onclick = async () => {
+  const hosts = selHosts();
+  const scope = hosts.length ? `選取的 ${hosts.length} 台中沒開機的電腦` : '所有沒開機的電腦';
+  if (!confirm(`要遠端開機：${scope}嗎？\n\n學生機的 BIOS 要先開啟「網路喚醒（Wake on LAN）」才會有反應，而且電腦要曾經連線過老師端（才知道它的網卡）。`)) return;
+  try {
+    const r = await post('/api/wake', { hosts });
+    let m = `⚡ 已送出開機訊號給 ${r.sent.length} 台`;
+    if (r.alreadyOn) m += `，${r.alreadyOn} 台本來就開著`;
+    if (r.noMac.length) m += `；${r.noMac.length} 台還不知道網卡（要先開機連線過一次）：${r.noMac.slice(0, 6).join('、')}${r.noMac.length > 6 ? '…' : ''}`;
+    toast(m + '。電腦開機大約需要 30～60 秒。', 9000);
+  } catch (e) { toast('失敗：' + e.message); }
+};
+
+// 🎬 demo: show this student's screen to the class
+$('mDemo').onclick = async () => {
+  const id = focusId; if (!id) return;
+  const s = state.students.find(x => x.id === id);
+  const others = selIds().filter(x => x !== id);
+  try {
+    await post('/api/broadcast?on=1&win=0', { src: id, ids: others });
+    closeModal();
+    toast(`正在示範「${s ? s.name : ''}」的畫面給${others.length ? others.length + ' 台' : '全班'}，按「停止廣播」結束`, 6000);
+    poll();
+  } catch (e) { toast('失敗：' + e.message); }
+};
+
+// 📷 screenshots
+let snapDir = '';
+async function snapshot(id) {
+  try {
+    const r = await post('/api/snapshot', { id: id || 0, ids: id ? [] : selIds() });
+    snapDir = r.dir;
+    $('infoText').innerHTML = `<b>截圖存證</b>：截圖中… 0 / ${r.students}`;
+    $('bInfo').classList.add('show');
+    let n = 0;
+    const t = setInterval(async () => {
+      const st = await (await fetch('/api/snapshot/status')).json();
+      $('infoText').innerHTML = `<b>截圖存證</b>：已存 <b>${st.received}</b> / ${st.asked} 張　<small>${st.dir.replace(/</g, '&lt;')}</small>`;
+      if (st.received >= st.asked || ++n > 30) clearInterval(t);
+    }, 700);
+  } catch (e) { toast('截圖失敗：' + e.message); }
+}
+$('btnSnap').onclick = () => { if (!needTargets()) return; snapshot(0); };
+$('mSnap').onclick = () => { if (focusId) snapshot(focusId); };
+$('infoOpen').onclick = () => post('/api/open-folder', { path: snapDir }).catch(e => toast('失敗：' + e.message));
+$('infoClose').onclick = () => $('bInfo').classList.remove('show');
+
+// 📡 channel switch
+let switchingTo = 0, askedChannel = false;
+$('btnCh').onclick = () => {
+  $('chNum').value = state.channel;
+  $('chNameIn').value = state.channelName || '';
+  const known = $('chKnown'); known.innerHTML = '';
+  const names = state.channelNames || {};
+  Object.keys(names).sort((a, b) => a - b).forEach(k => {
+    const b = document.createElement('button');
+    b.className = 'b-plain'; b.textContent = `頻道 ${k}　${names[k]}`;
+    b.onclick = () => { $('chNum').value = k; $('chNameIn').value = names[k]; };
+    known.appendChild(b);
+  });
+  $('chKnownBox').style.display = Object.keys(names).length ? '' : 'none';
+  $('dlgCh').classList.add('show');
+  setTimeout(() => { $('chNum').focus(); $('chNum').select(); }, 50);
+};
+$('chNum').oninput = () => {
+  const names = state.channelNames || {};
+  $('chNameIn').value = names[$('chNum').value] || '';
+};
+function renderPairing() {
+  const pk = state.pairing || { on: false, rejected: [], unpaired: 0 };
+  const esc = t => String(t).replace(/</g, '&lt;');
+  const notes = [];
+  if (pk.rejected && pk.rejected.length) {
+    notes.push(`<b>${pk.rejected.length} 台學生端因配對金鑰被拒絕連線</b>：` +
+      pk.rejected.slice(0, 8).map(r => `${esc(r.name)}（${esc(r.why)}）`).join('、') + (pk.rejected.length > 8 ? ' …' : ''));
+  }
+  if (pk.on && pk.unpaired > 0) {
+    notes.push(`${pk.unpaired} 台學生端還沒有配對金鑰（仍可連線，但任何同頻道的老師端都能控制它們）。用配對檔重新安裝學生端即可。`);
+  }
+  $('pairText').innerHTML = notes.join('<br>');
+  $('bPair').classList.toggle('show', notes.length > 0);
+  if (pk.on) {
+    $('pkStatus').innerHTML = `目前：<b style="color:#15803d">已啟用</b>　指紋 <b>${esc(pk.fp)}</b>`;
+    $('pkHelp').innerHTML = '有配對金鑰的學生機，只會聽從這台老師機。把桌面「ClassLite配對金鑰」資料夾裡的 <b>classlite-key.txt</b> 放在「ClassLite學生端.exe」的同一個資料夾，再安裝（或重新安裝）學生端即可。<br>學生端安裝完成時會顯示指紋，跟上面的一樣就對了。';
+  } else {
+    $('pkStatus').innerHTML = '目前：<b>未啟用</b>（同頻道的任何老師端都能控制學生機）';
+    $('pkHelp').innerHTML = '啟用後，學生端用配對檔安裝，就只會聽從這台老師機，可以防止學生自己開老師端控制別人的電腦。不啟用就跟以前一樣。';
+  }
+  $('pkOn').style.display = pk.on ? 'none' : '';
+  ['pkFile', 'pkOff', 'pkNew'].forEach(id => $(id).style.display = pk.on ? '' : 'none');
+}
+async function pairAction(action, okMsg) {
+  try {
+    const r = await post('/api/pairkey', { action });
+    toast(okMsg + (r.path ? '（已在老師電腦打開資料夾）' : ''));
+    poll();
+  } catch (e) { toast('失敗：' + e.message); }
+}
+$('pkOn').onclick = () => {
+  if (!confirm('啟用配對金鑰？\n\n會在桌面「ClassLite配對金鑰」資料夾產生 classlite-key.txt。\n已經安裝的學生機不受影響（仍可連線），用這個檔案重新安裝後，就只會聽從這台老師機。')) return;
+  pairAction('on', '已啟用配對金鑰，配對檔已產生');
+};
+$('pkFile').onclick = () => pairAction('file', '已產生學生端配對檔');
+$('pkUnpair').onclick = () => pairAction('unpair-file', '已產生「解除配對」檔：放在學生端安裝程式旁重新安裝，就會取消配對金鑰');
+$('pkOff').onclick = () => {
+  if (!confirm('停用配對金鑰？\n\n注意：已經用配對檔安裝的學生機會「連不上」這台老師機，\n要用「解除配對」檔重新安裝學生端，或再次啟用並使用新的配對檔。')) return;
+  pairAction('off', '已停用配對金鑰');
+};
+$('pkNew').onclick = () => {
+  if (!confirm('重新產生金鑰？\n\n舊的配對檔會失效：用舊檔安裝的學生機都會連不上，全部要用新的配對檔重新安裝。\n只有在金鑰外洩時才需要這樣做。')) return;
+  pairAction('on', '已重新產生金鑰，請用新的配對檔重新安裝學生端');
+};
+$('chCancel').onclick = () => $('dlgCh').classList.remove('show');
+$('dlgCh').onclick = e => { if (e.target.id === 'dlgCh') $('dlgCh').classList.remove('show'); };
+$('chNameIn').onkeydown = $('chNum').onkeydown = e => { if (e.key === 'Enter') $('chGo').click(); };
+$('chGo').onclick = async () => {
+  const n = parseInt($('chNum').value, 10);
+  if (!(n >= 1 && n <= 999)) { toast('頻道要是 1～999 的數字'); return; }
+  if (n !== state.channel && (state.broadcasting || state.locked) &&
+      !confirm('切換頻道會先解除目前的廣播／黑屏，確定嗎？')) return;
+  try {
+    const r = await post('/api/channel', { channel: n, name: $('chNameIn').value });
+    $('dlgCh').classList.remove('show');
+    if (r.restart) {
+      switchingTo = n;
+      $('goneText').innerHTML = `正在切換到頻道 ${n}…<br><small>學生機會在幾秒內出現。</small>`;
+      $('gone').classList.add('show');
+    } else { toast('已更新名稱'); poll(); }
+  } catch (e) { toast('切換失敗：' + e.message); }
+};
+
+function today() {
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+async function loadLocation() {
+  const r = await (await fetch('/api/batches')).json();
+  $('colPath').textContent = r.folder;
+  return r;
+}
+// Ask the teacher PC to show the Windows folder picker.
+async function pickFolder(title, initial) {
+  toast('請在跳出的「選擇資料夾」視窗中選擇（可能在瀏覽器後面）', 4000);
+  const r = await post('/api/pick-folder', { title, initial: initial || '' });
+  return r.ok ? r.path : '';
+}
+$('btnCollect').onclick = async () => {
+  if (!needTargets()) return;
+  $('colName').value = '作業 ' + today();
+  try { await loadLocation(); } catch (e) {}
+  $('dlgCollect').classList.add('show');
+  setTimeout(() => { $('colName').focus(); $('colName').select(); }, 50);
+};
+$('colCancel').onclick = () => $('dlgCollect').classList.remove('show');
+$('dlgCollect').onclick = e => { if (e.target.id === 'dlgCollect') $('dlgCollect').classList.remove('show'); };
+$('colChange').onclick = async () => {
+  try {
+    const p = await pickFolder('選擇作業要存放的資料夾', $('colPath').textContent);
+    if (!p) return;
+    const r = await post('/api/homework/location', { path: p });
+    $('colPath').textContent = r.path;
+    toast('之後收的作業會存在這裡');
+  } catch (e) { toast('變更失敗：' + e.message, 5000); }
+};
+$('colOpen').onclick = () => post('/api/open-folder', {}).catch(e => toast('失敗：' + e.message));
+$('colName').onkeydown = e => { if (e.key === 'Enter') $('colGo').click(); };
+$('colGo').onclick = async () => {
+  try {
+    const r = await post('/api/homework/gather', { name: $('colName').value, ids: selIds() });
+    $('dlgCollect').classList.remove('show');
+    toast(`開始收作業「${r.batch}」（${r.students} 台）`); poll();
+  } catch (e) { toast('收作業失敗：' + e.message, 6000); }
+};
+
+// 📤 發作業 dialog
+let otherFolder = '';
+async function openSendDialog(preselect) {
+  $('retResult').classList.remove('show');
+  const r = await (await fetch('/api/batches')).json();
+  const sel = $('batchSel'); sel.innerHTML = '';
+  (r.batches || []).forEach((b, i) => {
+    const o = document.createElement('option');
+    o.value = b.path; o.textContent = `${b.batch}（${b.students} 位學生）` + (i === 0 ? '　← 最近' : '');
+    sel.appendChild(o);
+  });
+  if (otherFolder) {
+    const o = document.createElement('option');
+    o.value = otherFolder; o.textContent = '📁 ' + otherFolder.split(/[\\/]/).pop() + '（其他位置）';
+    sel.appendChild(o);
+  }
+  const pick = document.createElement('option');
+  pick.value = '__pick__'; pick.textContent = '📁 選擇其他資料夾…';
+  sel.appendChild(pick);
+  if (preselect) {
+    const m = (r.batches || []).find(b => b.batch === preselect);
+    if (m) sel.value = m.path;
+  }
+  if (sel.value === '__pick__') sel.value = '';
+  showBatchPath();
+  $('dlgSend').classList.add('show');
+}
+function showBatchPath() {
+  const v = $('batchSel').value;
+  const ok = v && v !== '__pick__';
+  $('batchPath').textContent = ok ? v : '（請選擇資料夾）';
+  $('batchSend').disabled = !ok; $('batchOpen').disabled = !ok;
+}
+$('batchSel').onchange = async () => {
+  if ($('batchSel').value !== '__pick__') { showBatchPath(); return; }
+  try {
+    const p = await pickFolder('選擇要分派的資料夾（裡面每位學生一個子資料夾）', '');
+    if (p) otherFolder = p;
+  } catch (e) { toast('失敗：' + e.message); }
+  await openSendDialog();
+  if (otherFolder) { $('batchSel').value = otherFolder; showBatchPath(); }
+};
+$('batchPrep').onclick = async () => {
+  const name = prompt('分派資料夾的名稱（例如：第三課 小考）', '分派 ' + today());
+  if (name === null) return;
+  try {
+    const r = await post('/api/homework/prepare', { name });
+    toast(`已建立 ${r.students} 位學生的資料夾，並在老師電腦開啟。請把檔案放進各自的資料夾，再回來按「個別分派」。`, 7000);
+    await openSendDialog();
+    $('batchSel').value = r.path; showBatchPath();
+  } catch (e) { toast('建立失敗：' + e.message, 5000); }
+};
+$('btnFile').onclick = () => openSendDialog().catch(e => toast('失敗：' + e.message));
+$('dlgClose').onclick = () => $('dlgSend').classList.remove('show');
+$('dlgSend').onclick = e => { if (e.target.id === 'dlgSend') $('dlgSend').classList.remove('show'); };
+$('sendAll').onclick = () => {
+  if (!needTargets()) return;
+  $('fileInput').click();
+};
+$('fileInput').onchange = () => {
+  const files = [...$('fileInput').files];
+  $('fileInput').value = '';
+  $('dlgSend').classList.remove('show');
+  uploadFiles(files, '/api/send' + (selected.size ? '?ids=' + selIds().join(',') : ''), r => `已開始傳送 ${r.files} 個檔案給 ${r.students} 台學生機（存在學生桌面「老師傳來的檔案」）`);
+};
+$('batchOpen').onclick = () => post('/api/open-folder', { path: $('batchSel').value }).then(() => toast('已在老師電腦開啟資料夾')).catch(e => toast('失敗：' + e.message));
+$('batchSend').onclick = async () => {
+  const path = $('batchSel').value; if (!path || path === '__pick__') return;
+  const name = path.split(/[\\/]/).pop();
+  if (!confirm(`要把「${name}」裡的子資料夾，個別分派給每位學生嗎？\n每位學生只會收到自己資料夾裡的檔案。`)) return;
+  const box = $('retResult');
+  try {
+    const r = await post('/api/return', { path });
+    let h = `✅ 已發給 <b>${r.sent.length}</b> 位學生，共 ${r.files} 個檔案（存在學生桌面「老師發回的作業」）。`;
+    if (r.offline.length) h += `<br>⚪ 沒連線，沒有發到：${r.offline.join('、')}`;
+    if (r.empty.length) h += `<br>📭 資料夾是空的，沒有發：${r.empty.join('、')}`;
+    if (r.unknown.length) h += `<br>❓ 認不出是哪一台的資料夾：${r.unknown.join('、')}`;
+    box.innerHTML = h; box.classList.add('show');
+  } catch (e) { box.textContent = '發送失敗：' + e.message; box.classList.add('show'); }
+};
+
+// 📤 to the one student shown in the enlarged view
+$('mSend').onclick = () => $('fileOne').click();
+$('fileOne').onchange = () => {
+  const files = [...$('fileOne').files];
+  $('fileOne').value = '';
+  const s = state.students.find(x => x.id === focusId);
+  if (!s) { toast('這台學生機已離線'); return; }
+  uploadFiles(files, '/api/send?id=' + s.id, r => `已傳送 ${r.files} 個檔案給「${s.name}」`);
+};
+
+$('btnQuit').onclick = async () => {
+  if (!confirm('要結束老師端嗎？\n學生的廣播和黑屏都會自動解除。')) return;
+  quitting = true;
+  try { await post('/api/quit'); } catch (e) {}
+  $('goneText').innerHTML = '老師端已結束。<br><small>可以關閉這個分頁了。</small>';
+  $('gone').classList.add('show');
+};
+</script>
+</body>
+</html>
