@@ -1,4 +1,4 @@
-// ClassLite 電腦教室 v2.6
+// ClassLite 電腦教室 v2.6.2
 // 著作權所有 © 2026 斗六國中資訊組 王富昌。免費使用、可轉傳（請保留本宣告），不得販售。
 
 // 老師端：回應學生的尋找、管理連線、廣播畫面，控制面板在瀏覽器。
@@ -103,8 +103,10 @@ type server struct {
 	bcastOn  chan struct{}
 	board    *common.TileBoard // the broadcast picture as tiles (v2.5)
 
+	capErr   atomic.Value         // string: why the teacher screen cannot be captured ("" = fine)
 	pairPriv ed25519.PrivateKey   // v2.6 pairing key (nil = not used)
 	rejected map[string]rejection // students turned away because of the pairing key
+	dupNames map[string]time.Time // computer names used by more than one PC
 }
 
 func main() {
@@ -139,6 +141,8 @@ func main() {
 		}
 	}
 	setupLog()
+	restoreIfEmpty() // settings wiped (restore card, new account)? take the latest backup
+	go backupLoop()
 	fwOK := ensureFirewall()
 
 	// Channel: the one picked in the panel last time; else from the file
@@ -150,7 +154,7 @@ func main() {
 	}
 	opts := loadOptions(ch)
 	s := &server{channel: ch, layout: loadLayout(ch), opts: opts, hw: newHomework(ch, opts.HomeworkDir), clients: map[int]*client{}, bcastOn: make(chan struct{}, 1),
-		board: &common.TileBoard{Quality: tileQuality}, pairPriv: common.PrivFromText(conf.PairKey), rejected: map[string]rejection{}}
+		board: &common.TileBoard{Quality: tileQuality}, pairPriv: common.PrivFromText(conf.PairKey), rejected: map[string]rejection{}, dupNames: map[string]time.Time{}}
 
 	udp, err := net.ListenUDP("udp4", &net.UDPAddr{Port: common.DiscoveryPort})
 	if err != nil {
@@ -391,6 +395,22 @@ func (s *server) handle(c net.Conn) {
 			old.conn.Close()
 		}
 	}
+	// Two PCs with the same computer name (cloned disks are common in
+	// classrooms): the panel shows one card per name, so the second PC
+	// would look as if it never connected. Give it its own name.
+	for _, old := range s.clients {
+		if old.sid != cl.sid && strings.EqualFold(old.name, cl.name) {
+			orig := cl.name
+			suffix := ip
+			if i := strings.LastIndex(ip, "."); i >= 0 {
+				suffix = ip[i:]
+			}
+			cl.name = orig + " (" + suffix + ")"
+			s.dupNames[strings.ToLower(orig)] = time.Now()
+			log.Printf("電腦名稱重複：%s（%s 和 %s），這台改顯示為 %s", orig, old.ip, ip, cl.name)
+			break
+		}
+	}
 	s.nextID++
 	cl.id = s.nextID
 	s.clients[cl.id] = cl
@@ -539,8 +559,13 @@ func (s *server) writer(cl *client, done chan struct{}) {
 				// Only what this PC is missing; big updates go in pieces so
 				// commands and the mouse are not held up behind them.
 				if t := s.board.Build(&cl.tiles, 1<<20); t != nil {
+					first := len(t) > 4 && t[4]&1 != 0
 					if !write(common.MsgBcastTiles, t) {
+						log.Printf("[廣播] 送畫面給 %s 失敗，連線中斷", cl.name)
 						return
+					}
+					if first {
+						log.Printf("[廣播] 已送出完整畫面給 %s（%d KB）", cl.name, len(t)>>10)
 					}
 					if s.board.Pending(&cl.tiles) {
 						cl.poke()
@@ -953,6 +978,24 @@ func (s *server) broadcastLoop() {
 		s.board.Reset()
 		var lastSum uint32
 		var lastOld time.Time
+		capFails, frames := 0, 0
+		started := time.Now()
+		s.capErr.Store("")
+		{
+			ws := s.watchers()
+			nOld := 0
+			for _, c := range ws {
+				if !tileCapable(c) {
+					nOld++
+				}
+			}
+			tw, th := common.ScreenSize()
+			s.mu.Lock()
+			mc := s.opts.Mcast
+			s.mu.Unlock()
+			log.Printf("[廣播] 開始：老師螢幕 %dx%d，傳送寬度 %d，觀看 %d 台（舊版 %d 台），群播=%v",
+				tw, th, s.targetWidth(tw), len(ws), nOld, mc)
+		}
 		for s.broadcasting() {
 			if s.demoSource() != 0 { // a student's screen is being shown (as JPEG frames)
 				time.Sleep(200 * time.Millisecond)
@@ -961,7 +1004,24 @@ func (s *server) broadcastLoop() {
 			}
 			start := time.Now()
 			shot, err := common.CaptureScreen(false) // students draw the mouse themselves
+			if err != nil {
+				capFails++
+				if capFails == 1 || capFails%250 == 0 {
+					log.Printf("[廣播] 抓不到老師畫面（第 %d 次）：%v", capFails, err)
+				}
+				if capFails >= 25 { // about a second
+					s.capErr.Store(err.Error())
+				}
+			} else if capFails > 0 {
+				log.Printf("[廣播] 又抓得到老師畫面了（之前失敗 %d 次）", capFails)
+				capFails = 0
+				s.capErr.Store("")
+			}
 			if err == nil {
+				frames++
+				if frames == 1 {
+					log.Printf("[廣播] 第一張畫面：%dx%d（%v 後）", shot.W, shot.H, time.Since(started).Round(time.Millisecond))
+				}
 				img := shot.Scaled(s.targetWidth(shot.W))
 				changed := s.board.Update(img)
 				s.mu.Lock()

@@ -164,6 +164,8 @@
 <div id="bGuard" class="banner warn"><div class="ico">🛡</div><div id="guardText"></div><div class="spacer"></div>
   <button class="b-plain b-small" data-act="guard-ok">知道了</button></div>
 <div id="bOld" class="banner warn"><div class="ico">⚠️</div><div id="oldText"></div></div>
+<div id="bDup" class="banner warn"><div class="ico">🖥️</div><div id="dupText"></div></div>
+<div id="bRestored" class="banner"><div class="ico">💾</div><div id="restoredText"></div><div class="spacer"></div><button class="b-plain b-small" data-act="restored-ok">知道了</button></div>
 <div id="bPair" class="banner warn"><div class="ico">🔑</div><div id="pairText"></div><div class="spacer"></div><button class="b-plain b-small" data-act="pair-open">配對金鑰設定</button></div>
 <div id="bNet" class="banner live" style="background:#fff1e6;color:#7c2d12"><div class="ico">🚫</div><div id="netText"></div><div class="spacer"></div>
   <button class="b-plain b-small" data-act="net-edit">修改</button>
@@ -355,6 +357,9 @@
     <div id="chKnownBox" class="field">之前用過的頻道
       <div class="chlist" id="chKnown"></div></div>
     <div class="field" style="border-top:1px solid #e5e7eb;padding-top:12px;margin-top:6px">
+      <b>💾 設定自動備份</b>
+      <p id="bkStatus" style="margin:6px 0 4px;font-size:13px;color:#555;line-height:1.6"></p>
+      <button class="b-plain b-small" id="bkOpen" style="margin-bottom:12px">立即備份並開啟備份資料夾</button><br>
       <b>🔑 配對金鑰（選用）</b>
       <p id="pkStatus" style="margin:6px 0"></p>
       <div id="pkHelp" style="font-size:13px;color:#555;line-height:1.6;margin-bottom:8px"></div>
@@ -415,7 +420,7 @@
 </div></div>
 
 <footer style="position:fixed;left:0;right:0;bottom:0;padding:6px 24px;font-size:12px;color:#9aa1ab;background:rgba(244,245,247,.92);z-index:4;pointer-events:none">
-  ClassLite 電腦教室 v2.6　© 2026 斗六國中資訊組 王富昌　｜　免費使用，歡迎轉傳（請保留版權宣告），不得販售
+  ClassLite 電腦教室 v2.6.2　© 2026 斗六國中資訊組 王富昌　｜　免費使用，歡迎轉傳（請保留版權宣告），不得販售
 </footer>
 <div id="modal" class="modal">
   <div class="modal-top"><b id="mName"></b><span id="mUser" style="opacity:.7"></span><div class="spacer"></div>
@@ -537,6 +542,9 @@ function render() {
   $('liveText').innerHTML = win
     ? `正在<b>視窗廣播</b>${what}給${who}：學生可以自己調整視窗大小，也可以同時操作電腦。`
     : `正在<b>全螢幕廣播</b>${what}給${who}，學生的鍵盤滑鼠已鎖定。`;
+  if (state.captureError && state.broadcasting && !state.demoName) {
+    $('liveText').innerHTML += `<br><b style="color:#b91c1c">⚠ 抓不到老師機的畫面，學生會一直顯示「正在接收老師畫面」。</b><small>（${String(state.captureError).replace(/</g,'&lt;')}）請確認老師機螢幕沒有關閉或鎖定、沒有跳出系統管理員確認視窗，也沒有用遠端桌面連線。</small>`;
+  }
   if (!state.demoName && state.watchingCount > 0) {
     const notes = [];
     if (state.mcast) {
@@ -599,6 +607,14 @@ function render() {
   const olds = state.oldStudents || [];
   $('bOld').classList.toggle('show', olds.length > 0);
   renderPairing();
+  {
+    const d = state.dupNames || [];
+    $('dupText').innerHTML = d.length
+      ? `<b>有電腦的名稱重複</b>：${d.map(x => String(x).replace(/</g, '&lt;').toUpperCase()).join('、')}。重複的那台已暫時在名稱後面加上 IP 尾碼顯示。` +
+        `<br>建議到那台電腦的「設定 → 系統 → 系統資訊 → 重新命名這台電腦」改成不同的名稱（硬碟對拷的電腦常有這個情形）。`
+      : '';
+    $('bDup').classList.toggle('show', d.length > 0);
+  }
   if (olds.length) $('oldText').innerHTML = `<b>有 ${olds.length} 台學生端是舊版</b>（需要 v${state.minStudent} 以上），部分功能可能不正常（例如開啟網址沒反應）。請在這些電腦用新版「ClassLite學生端.exe」雙擊，選「是」重新安裝：<br><small>${olds.slice(0, 12).join('、').replace(/</g, '&lt;')}${olds.length > 12 ? ' …' : ''}</small>`;
   const nm = (state.net && state.net.mode) || 'off';
   $('bNet').classList.toggle('show', nm !== 'off');
@@ -910,6 +926,7 @@ document.querySelectorAll('[data-act]').forEach(b => b.onclick = async () => {
     if (a === 'bcast-off') await setBcast(false, false);
     if (a === 'ren-off') setRenameMode(false);
     if (a === 'pair-open') { $('btnCh').click(); }
+    if (a === 'restored-ok') { restoredSeen = true; $('bRestored').classList.remove('show'); }
     if (a === 'hw-all') { await post('/api/open-folder', { batch: state.collect && state.collect.batch, all: true }); toast('已在老師電腦開啟「全部作業」：全班的檔案都在同一層，檔名前面是學生名稱'); }
     if (a === 'hw-open') { await post('/api/open-folder', { batch: state.collect && state.collect.batch }); toast('已在老師電腦開啟資料夾'); }
     if (a === 'hw-return') await openSendDialog(state.collect && state.collect.batch);
@@ -1216,7 +1233,25 @@ $('chNum').oninput = () => {
   const names = state.channelNames || {};
   $('chNameIn').value = names[$('chNum').value] || '';
 };
+let restoredSeen = false;
+function renderBackup() {
+  const b = state.backup || {};
+  const esc = t => String(t).replace(/</g, '&lt;');
+  $('bkStatus').innerHTML = b.dir
+    ? `座位、學生名稱、遠端開機用的網卡位址、各項設定和配對金鑰，會自動備份到 <b>${esc(b.dir)}</b>${b.last ? '（最後備份 ' + esc(b.last) + '）' : ''}。` +
+      `老師機有還原卡、換帳號或重灌後，打開老師端就會自動還原。` +
+      (/^[A-Za-z]:\\Users\\/.test(b.dir) || /\\Documents\\/.test(b.dir) ? '<br><b style="color:#b45309">這台電腦只有一個硬碟分割區，備份放在 C 槽的「文件」裡；如果有還原卡，請另外把這個資料夾複製到隨身碟保存。</b>' : '') +
+      (b.err ? `<br><b style="color:#b91c1c">備份失敗：${esc(b.err)}</b>` : '')
+    : '找不到可以備份的位置。';
+  $('restoredText').innerHTML = b.restoredFrom ? `老師端的設定原本是空的，已經從備份 <b>${esc(b.restoredFrom)}</b> 自動還原（座位、學生名稱、遠端開機資料都回來了）。` : '';
+  $('bRestored').classList.toggle('show', !!b.restoredFrom && !restoredSeen);
+}
+$('bkOpen').onclick = async () => {
+  try { const r = await post('/api/backup', {}); toast('已備份到 ' + r.dir + '（已在老師電腦打開資料夾）'); poll(); }
+  catch (e) { toast('失敗：' + e.message); }
+};
 function renderPairing() {
+  renderBackup();
   const pk = state.pairing || { on: false, rejected: [], unpaired: 0 };
   const esc = t => String(t).replace(/</g, '&lt;');
   const notes = [];

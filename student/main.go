@@ -1,4 +1,4 @@
-// ClassLite 電腦教室 v2.6
+// ClassLite 電腦教室 v2.6.2
 // 著作權所有 © 2026 斗六國中資訊組 王富昌。免費使用、可轉傳（請保留本宣告），不得販售。
 
 // 學生端：開機自動執行，自動找老師、送縮圖、接收廣播/黑屏/檔案。
@@ -256,6 +256,8 @@ func session(addr string, channel int, ui screenUI, accepted func()) error {
 	var rx *common.TileReceiver
 	var lastTCPFrame atomic.Int64
 	var canvas common.TileCanvas // the teacher's picture from TCP tiles
+	var bcastSince time.Time     // when the current broadcast started (diagnostics)
+	gotPicture, waitWarned := false, false
 	teacherIP := c.RemoteAddr().(*net.TCPAddr).IP
 	localIP := c.LocalAddr().(*net.TCPAddr).IP
 	stopRx := func() {
@@ -339,10 +341,16 @@ func session(addr string, channel int, ui screenUI, accepted func()) error {
 		if err != nil {
 			return err
 		}
+		if !bcastSince.IsZero() && !gotPicture && !waitWarned && time.Since(bcastSince) > 5*time.Second {
+			waitWarned = true
+			log.Printf("[廣播] 已經 %v 還沒收到任何畫面（連線正常，指令收得到）", time.Since(bcastSince).Round(time.Second))
+		}
 		switch t {
 		case common.MsgAuth:
 			// a keyed teacher signs every connection; nothing to do when we have no key
 		case common.MsgBcastStart:
+			bcastSince, gotPicture, waitWarned = time.Now(), false, false
+			log.Printf("[廣播] 老師開始廣播（視窗=%v，群播=%v）", len(p) > 0 && p[0] == 1, len(p) > 2 && p[2] == 1)
 			ui.SetStretch(len(p) > 1 && p[1] == 1)
 			if len(p) > 0 && p[0] == 1 {
 				ui.SetMode(modeWindow)
@@ -360,9 +368,17 @@ func session(addr string, channel int, ui screenUI, accepted func()) error {
 				log.Printf("畫面資料錯誤：%v", err)
 				continue
 			}
+			if !gotPicture {
+				gotPicture = true
+				log.Printf("[廣播] 收到第一張畫面 %dx%d（%d KB，開始後 %v）", w, h, len(p)>>10, time.Since(bcastSince).Round(time.Millisecond))
+			}
 			lastTCPFrame.Store(time.Now().UnixMilli())
 			ui.SetBGRA(pix, w, h)
 		case common.MsgBcastFrame:
+			if !gotPicture {
+				gotPicture = true
+				log.Printf("[廣播] 收到第一張畫面（JPEG %d KB，開始後 %v）", len(p)>>10, time.Since(bcastSince).Round(time.Millisecond))
+			}
 			lastTCPFrame.Store(time.Now().UnixMilli())
 			ui.SetFrame(p)
 		case common.MsgCursor:
@@ -370,6 +386,7 @@ func session(addr string, channel int, ui screenUI, accepted func()) error {
 				ui.SetCursor(x, y, w, h, vis)
 			}
 		case common.MsgBcastStop, common.MsgUnlock:
+			bcastSince = time.Time{}
 			stopRx()
 			ui.SetMode(modeNormal)
 		case common.MsgLock:

@@ -1,4 +1,4 @@
-// ClassLite 電腦教室 v2.6
+// ClassLite 電腦教室 v2.6.2
 // 著作權所有 © 2026 斗六國中資訊組 王富昌。免費使用、可轉傳（請保留本宣告），不得販售。
 
 package main
@@ -16,7 +16,7 @@ import (
 type teacherConf struct {
 	Channel int               `json:"channel"`
 	Names   map[string]string `json:"names"`
-	Recent  []string          `json:"recent,omitempty"` // websites / programs opened lately
+	Recent  []string          `json:"recent,omitempty"`  // websites / programs opened lately
 	PairKey string            `json:"pairKey,omitempty"` // v2.6: private pairing key ("" = not used)
 }
 

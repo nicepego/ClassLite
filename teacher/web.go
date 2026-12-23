@@ -1,4 +1,4 @@
-// ClassLite 電腦教室 v2.6
+// ClassLite 電腦教室 v2.6.2
 // 著作權所有 © 2026 斗六國中資訊組 王富昌。免費使用、可轉傳（請保留本宣告），不得販售。
 
 package main
@@ -167,7 +167,28 @@ func (s *server) routes(fwOK *bool) http.Handler {
 			"students":       list,
 		}
 		s.mu.Unlock()
+		s.mu.Lock()
+		dups := []string{}
+		for n, t := range s.dupNames {
+			still := 0
+			for _, c := range s.clients {
+				if strings.EqualFold(c.name, n) || strings.HasPrefix(strings.ToLower(c.name), n+" (") {
+					still++
+				}
+			}
+			if still < 2 && time.Since(t) > time.Minute {
+				delete(s.dupNames, n)
+				continue
+			}
+			dups = append(dups, n)
+		}
+		s.mu.Unlock()
+		sort.Strings(dups)
+		out["dupNames"] = dups
 		out["pairing"] = s.pairState()
+		out["backup"] = backupStatus()
+		ce, _ := s.capErr.Load().(string)
+		out["captureError"] = ce
 		writeJSON(w, out)
 	})
 
@@ -653,6 +674,18 @@ func (s *server) routes(fwOK *bool) http.Handler {
 		default:
 			http.Error(w, "bad action", 400)
 		}
+	})
+
+	// Settings backup: back up now and show the folder.
+	post("/api/backup", func(w http.ResponseWriter, r *http.Request) {
+		backupOnce()
+		d := backupDir()
+		if d == "" {
+			http.Error(w, "找不到可以備份的位置", 500)
+			return
+		}
+		common.OpenURL(d)
+		writeJSON(w, map[string]any{"ok": true, "dir": d})
 	})
 
 	post("/api/quit", func(w http.ResponseWriter, r *http.Request) {

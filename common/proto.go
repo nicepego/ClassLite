@@ -1,4 +1,4 @@
-// ClassLite 電腦教室 v2.6
+// ClassLite 電腦教室 v2.6.2
 // 著作權所有 © 2026 斗六國中資訊組 王富昌。免費使用、可轉傳（請保留本宣告），不得販售。
 
 // Package common holds what the teacher and student programs share:
@@ -26,7 +26,7 @@ import (
 
 // Version is shown in the teacher panel; a newer teacher program uses it
 // to replace an older copy still running in the background.
-const Version = "2.6"
+const Version = "2.6.2"
 
 const (
 	DiscoveryPort = 47800 // UDP, teacher listens
