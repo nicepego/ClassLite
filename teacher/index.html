@@ -197,6 +197,10 @@
         <option value="1600">高（1600 寬）</option>
         <option value="full">原始解析度（最清楚，最吃網路）</option>
       </select></label>
+    <label class="group">廣播範圍
+      <select id="optWin" title="只廣播一個程式的視窗（例如 Chrome），桌面上其他東西學生看不到">
+        <option value="0">整個螢幕</option>
+      </select></label>
     <label class="group">傳送方式
       <select id="optM" title="群播只適合電腦教室有獨立網段（VLAN）的學校">
         <option value="0">一般（建議，任何網路都安全）</option>
@@ -420,7 +424,7 @@
 </div></div>
 
 <footer style="position:fixed;left:0;right:0;bottom:0;padding:6px 24px;font-size:12px;color:#9aa1ab;background:rgba(244,245,247,.92);z-index:4;pointer-events:none">
-  ClassLite 電腦教室 v2.6.2　© 2026 斗六國中資訊組 王富昌　｜　免費使用，歡迎轉傳（請保留版權宣告），不得販售
+  ClassLite 電腦教室 v2.7　© 2026 斗六國中資訊組 王富昌　｜　免費使用，歡迎轉傳（請保留版權宣告），不得販售
 </footer>
 <div id="modal" class="modal">
   <div class="modal-top"><b id="mName"></b><span id="mUser" style="opacity:.7"></span><div class="spacer"></div>
@@ -542,6 +546,9 @@ function render() {
   $('liveText').innerHTML = win
     ? `正在<b>視窗廣播</b>${what}給${who}：學生可以自己調整視窗大小，也可以同時操作電腦。`
     : `正在<b>全螢幕廣播</b>${what}給${who}，學生的鍵盤滑鼠已鎖定。`;
+  if (state.windowNote) {
+    $('liveText').innerHTML += `<br><b style="color:#b45309">🪟 ${String(state.windowNote).replace(/</g, '&lt;')}</b>`;
+  }
   if (state.captureError && state.broadcasting && !state.demoName) {
     $('liveText').innerHTML += `<br><b style="color:#b91c1c">⚠ 抓不到老師機的畫面，學生會一直顯示「正在接收老師畫面」。</b><small>（${String(state.captureError).replace(/</g,'&lt;')}）請確認老師機螢幕沒有關閉或鎖定、沒有跳出系統管理員確認視窗，也沒有用遠端桌面連線。</small>`;
   }
@@ -643,6 +650,7 @@ function render() {
   if (document.activeElement !== $('optQ')) $('optQ').value = state.quality;
   if (document.activeElement !== $('optFit')) $('optFit').value = state.fit;
   if (document.activeElement !== $('optM')) $('optM').value = state.mcast ? '1' : '0';
+  syncWinSelect();
   const scr = (state.studentScreens || []).map(x => x.size + (state.studentScreens.length > 1 ? `（${x.count} 台）` : '')).join('、');
   $('resInfo').textContent = `你的螢幕 ${state.teacherScreen}` + (scr ? `　學生螢幕 ${scr}` : '');
   const seen = new Set();
@@ -847,6 +855,48 @@ async function saveOptions() {
 }
 $('optQ').onchange = saveOptions;
 $('optFit').onchange = saveOptions;
+
+// ---- broadcast one window (v2.7)
+let winList = [];
+function winLabel(w) {
+  const exe = (w.exe || '').replace(/\.exe$/i, '');
+  const t = w.title.length > 40 ? w.title.slice(0, 40) + '…' : w.title;
+  return '🪟 ' + t + (exe ? '（' + exe + '）' : '');
+}
+function syncWinSelect() {
+  const sel = $('optWin');
+  if (document.activeElement === sel) return;
+  const cur = String(state.bcastWindowHwnd || 0);
+  if (cur !== '0' && ![...sel.options].some(o => o.value === cur)) {
+    const o = document.createElement('option');
+    o.value = cur;
+    o.textContent = winLabel({ title: state.bcastWindow || '', exe: '' });
+    sel.appendChild(o);
+  }
+  sel.value = cur;
+}
+async function loadWindows() {
+  try {
+    winList = await (await fetch('/api/windows')).json();
+  } catch (e) { return; }
+  const sel = $('optWin');
+  const cur = sel.value;
+  sel.innerHTML = '<option value="0">整個螢幕</option>' +
+    winList.map(w => `<option value="${w.hwnd}">${winLabel(w).replace(/</g, '&lt;')}</option>`).join('');
+  if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
+}
+$('optWin').addEventListener('mousedown', loadWindows);
+$('optWin').addEventListener('focus', loadWindows);
+$('optWin').onchange = async () => {
+  const v = $('optWin').value;
+  const w = winList.find(x => String(x.hwnd) === v);
+  try {
+    await post('/api/bcast-window', { hwnd: Number(v), title: w ? w.title : '' });
+    toast(v === '0' ? '廣播範圍：整個螢幕' : '廣播範圍：只廣播「' + (w ? w.title : '') + '」，桌面上其他東西學生看不到');
+    poll();
+  } catch (e) { toast('失敗：' + e.message); loadWindows(); }
+};
+loadWindows();
 $('optM').onchange = () => {
   if ($('optM').value === '1' && !confirm('群播會由交換器把畫面複製到網段裡的每個網路孔。\n\n如果電腦教室沒有獨立的網段（VLAN），全校網路和無線基地台都會收到，可能讓 Wi-Fi 變慢。\n\n確定要改用群播嗎？')) {
     $('optM').value = '0';

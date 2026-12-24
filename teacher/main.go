@@ -1,4 +1,4 @@
-// ClassLite 電腦教室 v2.6.2
+// ClassLite 電腦教室 v2.7
 // 著作權所有 © 2026 斗六國中資訊組 王富昌。免費使用、可轉傳（請保留本宣告），不得販售。
 
 // 老師端：回應學生的尋找、管理連線、廣播畫面，控制面板在瀏覽器。
@@ -8,6 +8,7 @@ import (
 	"bufio"
 	"crypto/ed25519"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"hash/crc32"
 	"log"
@@ -103,10 +104,13 @@ type server struct {
 	bcastOn  chan struct{}
 	board    *common.TileBoard // the broadcast picture as tiles (v2.5)
 
-	capErr   atomic.Value         // string: why the teacher screen cannot be captured ("" = fine)
-	pairPriv ed25519.PrivateKey   // v2.6 pairing key (nil = not used)
-	rejected map[string]rejection // students turned away because of the pairing key
-	dupNames map[string]time.Time // computer names used by more than one PC
+	capErr        atomic.Value // string: why the teacher screen cannot be captured ("" = fine)
+	bcastWin      uintptr      // v2.7: broadcast only this window (0 = whole screen)
+	bcastWinTitle string
+	winNote       string               // e.g. "the window was closed", for the panel
+	pairPriv      ed25519.PrivateKey   // v2.6 pairing key (nil = not used)
+	rejected      map[string]rejection // students turned away because of the pairing key
+	dupNames      map[string]time.Time // computer names used by more than one PC
 }
 
 func main() {
@@ -254,6 +258,43 @@ func (s *server) pairState() map[string]any {
 	}
 	st["unpaired"] = unpaired
 	return st
+}
+
+var errPaused = errors.New("paused")
+
+// captureForBroadcast grabs the whole screen, or only the window the
+// teacher chose (v2.7). A closed window falls back to the whole screen; a
+// minimized one pauses the picture until it is opened again.
+func (s *server) captureForBroadcast() (*common.Shot, error) {
+	s.mu.Lock()
+	h, title := s.bcastWin, s.bcastWinTitle
+	s.mu.Unlock()
+	if h == 0 {
+		return common.CaptureScreen(false)
+	}
+	shot, err := common.CaptureWindow(h)
+	switch {
+	case errors.Is(err, common.ErrWindowGone):
+		s.mu.Lock()
+		if s.bcastWin == h {
+			s.bcastWin, s.bcastWinTitle = 0, ""
+			s.winNote = "「" + title + "」已經關閉，已改回廣播整個螢幕。"
+		}
+		s.mu.Unlock()
+		log.Printf("[廣播] 視窗「%s」已關閉，改回整個螢幕", title)
+		return common.CaptureScreen(false)
+	case errors.Is(err, common.ErrWindowMinimized):
+		s.mu.Lock()
+		s.winNote = "「" + title + "」縮到最小了，學生畫面先停在最後一張；把視窗打開就會繼續。"
+		s.mu.Unlock()
+		return nil, errPaused
+	}
+	s.mu.Lock()
+	if s.bcastWin == h {
+		s.winNote = ""
+	}
+	s.mu.Unlock()
+	return shot, err
 }
 
 // quit ends the teacher program: students are released first.
@@ -1003,7 +1044,11 @@ func (s *server) broadcastLoop() {
 				continue
 			}
 			start := time.Now()
-			shot, err := common.CaptureScreen(false) // students draw the mouse themselves
+			shot, err := s.captureForBroadcast() // students draw the mouse themselves
+			if errors.Is(err, errPaused) {
+				time.Sleep(tileInterval) // the chosen window is minimized: keep the last picture
+				continue
+			}
 			if err != nil {
 				capFails++
 				if capFails == 1 || capFails%250 == 0 {
@@ -1113,6 +1158,15 @@ func (s *server) cursorLoop() {
 		if x != lastX || y != lastY || vis != lastVis || time.Since(lastSent) > 500*time.Millisecond {
 			lastX, lastY, lastVis, lastSent = x, y, vis, time.Now()
 			w, h := common.ScreenSize()
+			s.mu.Lock()
+			win := s.bcastWin
+			s.mu.Unlock()
+			if win != 0 { // only one window is shown: the mouse relative to it
+				if bx, by, bw, bh, err := common.WindowBounds(win); err == nil && bw > 0 && bh > 0 {
+					x, y, w, h = x-bx, y-by, bw, bh
+					vis = vis && x >= 0 && y >= 0 && x < bw && y < bh
+				}
+			}
 			m := common.EncodeCursor(x, y, w, h, vis)
 			seq++
 			dg := common.CursorDatagram(seq, m)

@@ -1,4 +1,4 @@
-// ClassLite 電腦教室 v2.6.2
+// ClassLite 電腦教室 v2.7
 // 著作權所有 © 2026 斗六國中資訊組 王富昌。免費使用、可轉傳（請保留本宣告），不得販售。
 
 package main
@@ -185,6 +185,11 @@ func (s *server) routes(fwOK *bool) http.Handler {
 		s.mu.Unlock()
 		sort.Strings(dups)
 		out["dupNames"] = dups
+		s.mu.Lock()
+		out["bcastWindow"] = s.bcastWinTitle
+		out["bcastWindowHwnd"] = s.bcastWin
+		out["windowNote"] = s.winNote
+		s.mu.Unlock()
 		out["pairing"] = s.pairState()
 		out["backup"] = backupStatus()
 		ce, _ := s.capErr.Load().(string)
@@ -674,6 +679,51 @@ func (s *server) routes(fwOK *bool) http.Handler {
 		default:
 			http.Error(w, "bad action", 400)
 		}
+	})
+
+	// Broadcast one window (v2.7): list windows, and choose one (hwnd 0 = whole screen).
+	mux.HandleFunc("/api/windows", func(w http.ResponseWriter, r *http.Request) {
+		skip := []uint32{}
+		if p := panelPID.Load(); p > 0 {
+			skip = append(skip, uint32(p))
+		}
+		list := common.ListWindows(skip...)
+		out := make([]common.WindowInfo, 0, len(list))
+		for _, x := range list {
+			if strings.HasPrefix(x.Title, "ClassLite") { // the control panel itself
+				continue
+			}
+			out = append(out, x)
+		}
+		writeJSON(w, out)
+	})
+	post("/api/bcast-window", func(w http.ResponseWriter, r *http.Request) {
+		var q struct {
+			Hwnd  uint64 `json:"hwnd"`
+			Title string `json:"title"`
+		}
+		if json.NewDecoder(r.Body).Decode(&q) != nil {
+			http.Error(w, "bad request", 400)
+			return
+		}
+		if q.Hwnd != 0 {
+			if _, _, _, _, err := common.WindowBounds(uintptr(q.Hwnd)); err != nil {
+				http.Error(w, "這個視窗已經關閉了，請重新選擇", 400)
+				return
+			}
+		}
+		s.mu.Lock()
+		s.bcastWin, s.bcastWinTitle, s.winNote = uintptr(q.Hwnd), q.Title, ""
+		if q.Hwnd == 0 {
+			s.bcastWinTitle = ""
+		}
+		s.mu.Unlock()
+		if q.Hwnd == 0 {
+			log.Printf("[廣播] 範圍：整個螢幕")
+		} else {
+			log.Printf("[廣播] 範圍：視窗「%s」", q.Title)
+		}
+		writeJSON(w, map[string]any{"ok": true})
 	})
 
 	// Settings backup: back up now and show the folder.
