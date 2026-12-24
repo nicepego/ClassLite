@@ -1,4 +1,4 @@
-// ClassLite 電腦教室 v2.7
+// ClassLite 電腦教室 v2.8
 // 著作權所有 © 2026 斗六國中資訊組 王富昌。免費使用、可轉傳（請保留本宣告），不得販售。
 
 // 老師端：回應學生的尋找、管理連線、廣播畫面，控制面板在瀏覽器。
@@ -59,12 +59,13 @@ type client struct {
 	thumb    []byte
 	thumbVer int64
 
-	paired    bool                        // v2.6: this student checks the pairing key
-	mcast     atomic.Bool                 // v2.5+: gets the broadcast picture by multicast
-	tileReset atomic.Bool                 // start its tile picture over (writer resets tiles)
-	tiles     common.TileState            // owned by the writer goroutine
-	udpAddr   atomic.Pointer[net.UDPAddr] // where to send mouse packets
-	udpSeen   atomic.Int64                // unix ms of last registration
+	paired      bool                        // v2.6: this student checks the pairing key
+	controlling atomic.Bool                 // v2.8: the teacher is remote-controlling this student
+	mcast       atomic.Bool                 // v2.5+: gets the broadcast picture by multicast
+	tileReset   atomic.Bool                 // start its tile picture over (writer resets tiles)
+	tiles       common.TileState            // owned by the writer goroutine
+	udpAddr     atomic.Pointer[net.UDPAddr] // where to send mouse packets
+	udpSeen     atomic.Int64                // unix ms of last registration
 
 	focusUntil atomic.Int64 // unix ms
 	focusSent  atomic.Bool

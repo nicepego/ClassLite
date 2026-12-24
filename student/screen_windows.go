@@ -1,6 +1,6 @@
 //go:build windows
 
-// ClassLite 電腦教室 v2.7
+// ClassLite 電腦教室 v2.8
 // 著作權所有 © 2026 斗六國中資訊組 王富昌。免費使用、可轉傳（請保留本宣告），不得販售。
 
 package main
@@ -219,6 +219,7 @@ type winUI struct {
 	cdFont  uintptr
 	cdEnd   time.Time // guarded by mu
 	cdLabel string    // guarded by mu
+	ctrlOn  bool      // guarded by mu: teacher is remote-controlling this PC
 	cdDone  time.Time // UI thread: when "時間到" was first shown
 
 	// UI thread only
@@ -297,6 +298,13 @@ func (u *winUI) SetCountdown(seconds int, label string) {
 	} else {
 		u.cdEnd, u.cdLabel = time.Time{}, ""
 	}
+	u.mu.Unlock()
+	pPostMessageW.Call(u.hwnd, wmAppCountdown, 0, 0)
+}
+
+func (u *winUI) SetControlled(on bool) {
+	u.mu.Lock()
+	u.ctrlOn = on
 	u.mu.Unlock()
 	pPostMessageW.Call(u.hwnd, wmAppCountdown, 0, 0)
 }
@@ -562,6 +570,21 @@ func (u *winUI) cover() {
 // ---- countdown ----
 
 func (u *winUI) cdText() (string, uint32, bool) {
+	u.mu.Lock()
+	ctrl := u.ctrlOn
+	u.mu.Unlock()
+	t, c, ok := u.countdownText()
+	if ctrl { // always visible while the teacher controls this PC
+		note := "🖱️ 老師正在遠端操控這台電腦"
+		if ok {
+			return note + "　" + t, 0x00005AC8, true
+		}
+		return note, 0x00005AC8, true // orange (BGR)
+	}
+	return t, c, ok
+}
+
+func (u *winUI) countdownText() (string, uint32, bool) {
 	u.mu.Lock()
 	end, label := u.cdEnd, u.cdLabel
 	u.mu.Unlock()

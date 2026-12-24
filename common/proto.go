@@ -1,4 +1,4 @@
-// ClassLite 電腦教室 v2.7
+// ClassLite 電腦教室 v2.8
 // 著作權所有 © 2026 斗六國中資訊組 王富昌。免費使用、可轉傳（請保留本宣告），不得販售。
 
 // Package common holds what the teacher and student programs share:
@@ -26,7 +26,7 @@ import (
 
 // Version is shown in the teacher panel; a newer teacher program uses it
 // to replace an older copy still running in the background.
-const Version = "2.7"
+const Version = "2.8"
 
 const (
 	DiscoveryPort = 47800 // UDP, teacher listens
@@ -53,6 +53,8 @@ const (
 	MsgUnlock     byte = 14
 	MsgFile       byte = 15 // uint16 name length, name (UTF-8), data
 	MsgFocus      byte = 16 // 1 byte: 1 = send big thumbnails, 0 = normal
+	MsgControl    byte = 43 // v2.8 teacher -> student: 1 byte, 1 = teacher is remote-controlling (repeat every few s), 0 = stop
+	MsgInput      byte = 44 // v2.8 teacher -> student: JSON []InputEvent to play on this PC
 	MsgCursor     byte = 17 // teacher mouse during broadcast: int32 x, y, screenW, screenH, uint8 visible
 )
 
@@ -410,4 +412,19 @@ func CaptureJPEG(maxW, quality int, withCursor bool) ([]byte, error) {
 		return nil, err
 	}
 	return EncodeJPEG(s.Scaled(maxW), quality), nil
+}
+
+// InputEvent is one mouse or keyboard event for remote control (v2.8).
+// T: "m" move, "d"/"u" button down/up (B: 0 left, 1 middle, 2 right),
+// "w" wheel (D: +120 = one notch away from the user), "k" key (C: the
+// browser's KeyboardEvent.code, Down: pressed or released).
+// X, Y: 0..1 across the student's primary screen.
+type InputEvent struct {
+	T    string  `json:"t"`
+	X    float64 `json:"x,omitempty"`
+	Y    float64 `json:"y,omitempty"`
+	B    int     `json:"b,omitempty"`
+	D    int     `json:"d,omitempty"`
+	C    string  `json:"c,omitempty"`
+	Down bool    `json:"down,omitempty"`
 }

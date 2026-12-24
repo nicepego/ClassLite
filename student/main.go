@@ -1,4 +1,4 @@
-// ClassLite 電腦教室 v2.7
+// ClassLite 電腦教室 v2.8
 // 著作權所有 © 2026 斗六國中資訊組 王富昌。免費使用、可轉傳（請保留本宣告），不得販售。
 
 // 學生端：開機自動執行，自動找老師、送縮圖、接收廣播/黑屏/檔案。
@@ -50,6 +50,7 @@ type screenUI interface {
 	SetStretch(fill bool) // true: fill the whole screen even if it distorts
 	SetLockText(text string)
 	SetCountdown(seconds int, label string) // seconds <= 0: hide
+	SetControlled(on bool)                  // v2.8: show "teacher is remote-controlling this PC"
 }
 
 func main() {
@@ -225,8 +226,24 @@ func session(addr string, channel int, ui screenUI, accepted func()) error {
 	}
 
 	var focused atomic.Bool
+	// Remote control (v2.8): on while the teacher keeps saying so.
+	var controlUntil atomic.Int64 // unix ms; 0 = not controlled
+	var ctrlMu sync.Mutex
+	pressed := map[string]bool{} // keys the teacher holds down (guarded by ctrlMu)
+	stopControl := func(why string) {
+		ctrlMu.Lock()
+		defer ctrlMu.Unlock()
+		if controlUntil.Swap(0) == 0 {
+			return
+		}
+		releaseKeys(pressed)
+		ui.SetControlled(false)
+		log.Printf("[操控] 結束（%s）", why)
+	}
+	controlling := func() bool { return controlUntil.Load() > time.Now().UnixMilli() }
 	done := make(chan struct{})
 	defer close(done)
+	defer stopControl("連線結束")
 	go cursorChannel(c.RemoteAddr().(*net.TCPAddr).IP, channel, ui, done)
 	go func() { // thumbnails (also act as heartbeat)
 		for {
@@ -234,6 +251,13 @@ func session(addr string, channel int, ui screenUI, accepted func()) error {
 			w, q, wait := 400, 55, 2*time.Second
 			if big {
 				w, q, wait = 1280, 65, 700*time.Millisecond
+			}
+			if u := controlUntil.Load(); u != 0 {
+				if time.Now().UnixMilli() > u {
+					stopControl("老師端沒有回應") // the panel was closed or the teacher program stopped
+				} else {
+					w, q, wait = 1440, 60, 120*time.Millisecond // smooth enough to work on
+				}
 			}
 			if img, err := common.CaptureJPEG(w, q, true); err == nil {
 				if send(common.MsgThumb, img) != nil {
@@ -258,6 +282,7 @@ func session(addr string, channel int, ui screenUI, accepted func()) error {
 	var canvas common.TileCanvas // the teacher's picture from TCP tiles
 	var bcastSince time.Time     // when the current broadcast started (diagnostics)
 	gotPicture, waitWarned := false, false
+	inputBlocked := false // black screen or broadcast: no remote control
 	teacherIP := c.RemoteAddr().(*net.TCPAddr).IP
 	localIP := c.LocalAddr().(*net.TCPAddr).IP
 	stopRx := func() {
@@ -346,9 +371,31 @@ func session(addr string, channel int, ui screenUI, accepted func()) error {
 			log.Printf("[廣播] 已經 %v 還沒收到任何畫面（連線正常，指令收得到）", time.Since(bcastSince).Round(time.Second))
 		}
 		switch t {
+		case common.MsgControl:
+			if len(p) > 0 && p[0] == 1 {
+				ctrlMu.Lock()
+				if controlUntil.Swap(time.Now().Add(12*time.Second).UnixMilli()) == 0 {
+					ui.SetControlled(true)
+					log.Printf("[操控] 老師開始遠端操控這台電腦")
+				}
+				ctrlMu.Unlock()
+			} else {
+				stopControl("老師停止操控")
+			}
+		case common.MsgInput:
+			if !controlling() || inputBlocked {
+				continue // black screen or broadcast on: the keyboard and mouse are locked anyway
+			}
+			var evs []common.InputEvent
+			if json.Unmarshal(p, &evs) == nil {
+				ctrlMu.Lock()
+				playInput(evs, pressed)
+				ctrlMu.Unlock()
+			}
 		case common.MsgAuth:
 			// a keyed teacher signs every connection; nothing to do when we have no key
 		case common.MsgBcastStart:
+			inputBlocked = true
 			bcastSince, gotPicture, waitWarned = time.Now(), false, false
 			log.Printf("[廣播] 老師開始廣播（視窗=%v，群播=%v）", len(p) > 0 && p[0] == 1, len(p) > 2 && p[2] == 1)
 			ui.SetStretch(len(p) > 1 && p[1] == 1)
@@ -386,10 +433,12 @@ func session(addr string, channel int, ui screenUI, accepted func()) error {
 				ui.SetCursor(x, y, w, h, vis)
 			}
 		case common.MsgBcastStop, common.MsgUnlock:
+			inputBlocked = false
 			bcastSince = time.Time{}
 			stopRx()
 			ui.SetMode(modeNormal)
 		case common.MsgLock:
+			inputBlocked = true
 			stopRx()
 			ui.SetLockText(string(p))
 			ui.SetMode(modeLock)

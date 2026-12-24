@@ -1,4 +1,4 @@
-// ClassLite 電腦教室 v2.7
+// ClassLite 電腦教室 v2.8
 // 著作權所有 © 2026 斗六國中資訊組 王富昌。免費使用、可轉傳（請保留本宣告），不得販售。
 
 package main
@@ -528,6 +528,73 @@ func (s *server) routes(fwOK *bool) http.Handler {
 			c.focusUntil.Store(time.Now().Add(3 * time.Second).UnixMilli())
 		}
 		writeJSON(w, map[string]bool{"ok": c != nil})
+	})
+
+	// Remote control (v2.8). The panel repeats on=true every few seconds
+	// while it controls a student; the student stops by itself if that ends.
+	post("/api/control", func(w http.ResponseWriter, r *http.Request) {
+		var q struct {
+			ID int  `json:"id"`
+			On bool `json:"on"`
+		}
+		if json.NewDecoder(r.Body).Decode(&q) != nil {
+			http.Error(w, "bad request", 400)
+			return
+		}
+		s.mu.Lock()
+		c := s.clients[q.ID]
+		locked, watching := false, false
+		if c != nil {
+			locked, watching = c.locked, c.watching
+		}
+		s.mu.Unlock()
+		if c == nil {
+			http.Error(w, "這台學生機已離線", 404)
+			return
+		}
+		if q.On && common.VersionLess(c.ver, "2.8") {
+			http.Error(w, "這台學生端是 v"+c.ver+"，要更新到 v2.8 以後才能遠端操控", 400)
+			return
+		}
+		if q.On && (locked || watching) {
+			http.Error(w, "這台正在黑屏或看廣播，鍵盤滑鼠是鎖住的，請先解除再操控", 400)
+			return
+		}
+		b := byte(0)
+		if q.On {
+			b = 1
+			c.focusUntil.Store(time.Now().Add(3 * time.Second).UnixMilli())
+		}
+		if c.controlling.Swap(q.On) != q.On {
+			if q.On {
+				log.Printf("[操控] 開始遠端操控 %s", c.name)
+			} else {
+				log.Printf("[操控] 停止遠端操控 %s", c.name)
+			}
+		}
+		c.sendCtrl(common.MsgControl, []byte{b})
+		writeJSON(w, map[string]bool{"ok": true})
+	})
+	post("/api/input", func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+		var q struct {
+			ID     int                 `json:"id"`
+			Events []common.InputEvent `json:"events"`
+		}
+		if json.NewDecoder(r.Body).Decode(&q) != nil || len(q.Events) == 0 {
+			http.Error(w, "bad request", 400)
+			return
+		}
+		s.mu.Lock()
+		c := s.clients[q.ID]
+		s.mu.Unlock()
+		if c == nil || !c.controlling.Load() {
+			http.Error(w, "沒有在操控這台", 409)
+			return
+		}
+		b, _ := json.Marshal(q.Events)
+		c.sendCtrl(common.MsgInput, b)
+		writeJSON(w, map[string]bool{"ok": true})
 	})
 
 	post("/api/send", func(w http.ResponseWriter, r *http.Request) {

@@ -123,7 +123,17 @@
   .modal.show { display: flex; }
   .modal-top { display: flex; align-items: center; gap: 12px; padding: 12px 20px; color: #fff; font-size: 17px; }
   .modal-body { flex: 1; display: flex; align-items: center; justify-content: center; padding: 0 20px 20px; min-height: 0; }
-  .modal-body img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; background: #000; }
+  .modal-body img { width: 100%; height: 100%; object-fit: contain; border-radius: 6px; }
+  .modal.ctrl .modal-body { padding: 0 8px 8px; }
+  .modal:fullscreen { background: #000; }
+  .modal:fullscreen .modal-top, .modal:fullscreen #ctrlHint { display: none !important; }
+  .modal:fullscreen .modal-body { padding: 0; }
+  .modal:fullscreen .modal-body img { border-radius: 0; }
+  #fsBar { display: none; position: absolute; top: 0; left: 50%; transform: translate(-50%, -78%); z-index: 2;
+    background: rgba(20,22,28,.92); color: #fff; border-radius: 0 0 12px 12px; padding: 8px 14px; gap: 10px; align-items: center;
+    font-size: 14px; transition: transform .2s; box-shadow: 0 4px 16px rgba(0,0,0,.4); }
+  #fsBar:hover { transform: translate(-50%, 0); }
+  .modal:fullscreen #fsBar { display: flex; }
 
   .toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: #111827; color: #fff;
            padding: 12px 20px; border-radius: 10px; font-size: 15px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 30; }
@@ -424,16 +434,23 @@
 </div></div>
 
 <footer style="position:fixed;left:0;right:0;bottom:0;padding:6px 24px;font-size:12px;color:#9aa1ab;background:rgba(244,245,247,.92);z-index:4;pointer-events:none">
-  ClassLite 電腦教室 v2.7　© 2026 斗六國中資訊組 王富昌　｜　免費使用，歡迎轉傳（請保留版權宣告），不得販售
+  ClassLite 電腦教室 v2.8　© 2026 斗六國中資訊組 王富昌　｜　免費使用，歡迎轉傳（請保留版權宣告），不得販售
 </footer>
 <div id="modal" class="modal">
   <div class="modal-top"><b id="mName"></b><span id="mUser" style="opacity:.7"></span><div class="spacer"></div>
+    <button class="b-blue b-small" id="mCtrl">🖱️ 遠端操控</button>
+    <button class="b-plain b-small" id="mFull" style="display:none">⛶ 全螢幕操控</button>
     <button class="b-plain b-small" id="mDemo">🎬 示範給全班看</button>
     <button class="b-plain b-small" id="mSnap">📷 截圖這台</button>
     <button class="b-plain b-small" id="mPower">⏻ 這台關機…</button>
     <button class="b-plain b-small" id="mSend">📤 傳檔案給這台</button>
     <button class="b-plain b-small" id="mClose">關閉 ✕</button></div>
-  <div class="modal-body"><img id="mImg" alt=""></div>
+  <div id="ctrlHint" style="display:none;color:#fde68a;font-size:13px;padding:0 20px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">🖱️ 操控中：直接在畫面上用滑鼠鍵盤操作｜老師機輸入法請切英文｜「⛶ 全螢幕操控」畫面最大，還能送出 Windows 鍵、Alt+Tab</div>
+  <div id="fsBar"><span>🖱️ 正在操控 <b id="fsName"></b></span>
+    <button class="b-red b-small" id="fsStop">⏹ 停止操控</button>
+    <button class="b-plain b-small" id="fsExit">離開全螢幕</button>
+    <span style="opacity:.7">（滑鼠移到最上方顯示這列；或按住 Esc 離開全螢幕）</span></div>
+  <div class="modal-body"><img id="mImg" alt="" draggable="false"></div>
 </div>
 <div id="toast" class="toast"></div>
 <button id="cdFloat" class="b-red" style="display:none;position:fixed;right:24px;bottom:44px;z-index:30;padding:12px 18px;border-radius:999px;font-size:16px;box-shadow:0 6px 20px rgba(0,0,0,.25)"></button>
@@ -702,7 +719,7 @@ function render() {
   if (focusId) {
     const s = state.students.find(x => x.id === focusId);
     if (!s) { closeModal(); toast('這台學生機已離線'); }
-    else if (s.ver !== focusVer) { focusVer = s.ver; $('mImg').src = '/api/thumb?id=' + s.id + '&v=' + s.ver; }
+    else if (!ctrlId && s.ver !== focusVer) { focusVer = s.ver; $('mImg').src = '/api/thumb?id=' + s.id + '&v=' + s.ver; }
   }
 }
 
@@ -918,7 +935,7 @@ function openModal(id) {
   $('modal').classList.add('show');
   post('/api/focus?id=' + id).catch(() => {});
 }
-function closeModal() { focusId = 0; $('modal').classList.remove('show'); }
+function closeModal() { stopControl(); focusId = 0; $('modal').classList.remove('show'); }
 setInterval(() => { if (focusId) post('/api/focus?id=' + focusId).catch(() => {}); }, 1500);
 $('mClose').onclick = closeModal;
 $('modal').onclick = e => { if (e.target.id === 'modal' || e.target.classList.contains('modal-body')) closeModal(); };
@@ -1026,6 +1043,121 @@ function openPower(id) {
   $('dlgPower').classList.add('show');
 }
 $('btnPower').onclick = () => { if (!needTargets()) return; openPower(0); };
+// ---- 🖱️ remote control (v2.8)
+let ctrlId = 0, ctrlTimer = 0, ctrlImgTimer = 0, ctrlQueue = [], ctrlSending = false, ctrlLastMove = null;
+const ctrlKeys = new Set();
+function ctrlPos(e) {
+  const img = $('mImg'), r = img.getBoundingClientRect();
+  const nw = img.naturalWidth || 16, nh = img.naturalHeight || 9;
+  const sc = Math.min(r.width / nw, r.height / nh); // object-fit: contain
+  const cw = nw * sc, ch = nh * sc;
+  const ox = r.left + (r.width - cw) / 2, oy = r.top + (r.height - ch) / 2;
+  return { x: Math.min(1, Math.max(0, (e.clientX - ox) / cw)), y: Math.min(1, Math.max(0, (e.clientY - oy) / ch)) };
+}
+function ctrlPush(ev) {
+  if (!ctrlId) return;
+  if (ev.t === 'm') { ctrlLastMove = ev; } else {
+    if (ctrlLastMove) { ctrlQueue.push(ctrlLastMove); ctrlLastMove = null; }
+    ctrlQueue.push(ev);
+  }
+}
+async function ctrlFlush() {
+  if (!ctrlId || ctrlSending) return;
+  if (ctrlLastMove) { ctrlQueue.push(ctrlLastMove); ctrlLastMove = null; }
+  if (!ctrlQueue.length) return;
+  const events = ctrlQueue.splice(0, 200);
+  ctrlSending = true;
+  try { await post('/api/input', { id: ctrlId, events }); }
+  catch (e) { stopControl(); toast('遠端操控中斷：' + e.message); }
+  finally { ctrlSending = false; }
+}
+async function startControl() {
+  const id = focusId; if (!id) return;
+  try { await post('/api/control', { id, on: true }); }
+  catch (e) { toast(e.message); return; }
+  ctrlId = id;
+  $('mCtrl').textContent = '⏹ 停止操控'; $('mCtrl').classList.replace('b-blue', 'b-red');
+  $('ctrlHint').style.display = '';
+  clearTimeout(ctrlHintTimer);
+  ctrlHintTimer = setTimeout(() => { $('ctrlHint').style.display = 'none'; }, 8000);
+  $('modal').classList.add('ctrl');
+  $('mFull').style.display = '';
+  $('mImg').style.cursor = 'crosshair';
+  ctrlTimer = setInterval(() => {
+    ctrlFlush();
+  }, 40);
+  ctrlKeep = setInterval(() => { if (ctrlId) post('/api/control', { id: ctrlId, on: true }).catch(() => {}); }, 4000);
+  ctrlImgTimer = setInterval(() => { // faster picture while controlling
+    const im = new Image();
+    im.onload = () => { if (ctrlId) $('mImg').src = im.src; };
+    im.src = '/api/thumb?id=' + ctrlId + '&t=' + Date.now();
+  }, 150);
+  if (!(state.pairing && state.pairing.on)) toast('提醒：沒有啟用配對金鑰時，同頻道的其他老師端也能遠端操控學生機，建議在「📡 頻道」啟用配對金鑰。', 8000);
+}
+let ctrlKeep = 0, ctrlHintTimer = 0;
+async function enterFull() {
+  const m = $('modal');
+  const s = state.students.find(x => x.id === ctrlId);
+  $('fsName').textContent = s ? s.name : '';
+  try {
+    await m.requestFullscreen();
+    // In full screen the browser lets the page take Esc, the Windows key and
+    // Alt+Tab, so they reach the student (hold Esc to leave full screen).
+    if (navigator.keyboard && navigator.keyboard.lock) await navigator.keyboard.lock();
+  } catch (e) { toast('無法進入全螢幕：' + e.message); }
+}
+function exitFull() {
+  if (navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock();
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+$('mFull').onclick = enterFull;
+$('fsExit').onclick = exitFull;
+$('fsStop').onclick = () => { exitFull(); stopControl(); };
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement && navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock();
+});
+function stopControl() {
+  if (!ctrlId) return;
+  const id = ctrlId;
+  for (const c of ctrlKeys) ctrlQueue.push({ t: 'k', c, down: false });
+  ctrlKeys.clear();
+  ctrlFlush();
+  ctrlId = 0;
+  clearInterval(ctrlTimer); clearInterval(ctrlKeep); clearInterval(ctrlImgTimer);
+  setTimeout(() => post('/api/control', { id, on: false }).catch(() => {}), 120);
+  $('mCtrl').textContent = '🖱️ 遠端操控'; $('mCtrl').classList.replace('b-red', 'b-blue');
+  $('ctrlHint').style.display = 'none';
+  $('modal').classList.remove('ctrl');
+  $('mFull').style.display = 'none';
+  exitFull();
+  $('mImg').style.cursor = '';
+  focusVer = -1;
+}
+$('mCtrl').onclick = () => ctrlId ? stopControl() : startControl();
+$('mImg').addEventListener('mousemove', e => { if (ctrlId) ctrlPush({ t: 'm', ...ctrlPos(e) }); });
+$('mImg').addEventListener('mousedown', e => { if (!ctrlId) return; e.preventDefault(); ctrlPush({ t: 'd', b: e.button, ...ctrlPos(e) }); });
+$('mImg').addEventListener('mouseup', e => { if (!ctrlId) return; e.preventDefault(); ctrlPush({ t: 'u', b: e.button, ...ctrlPos(e) }); });
+$('mImg').addEventListener('contextmenu', e => { if (ctrlId) e.preventDefault(); });
+$('mImg').addEventListener('click', e => { if (ctrlId) e.stopPropagation(); });
+$('mImg').addEventListener('wheel', e => { if (!ctrlId) return; e.preventDefault(); ctrlPush({ t: 'w', d: Math.round(-e.deltaY / 100) * 120 || (e.deltaY > 0 ? -120 : 120) }); }, { passive: false });
+document.addEventListener('keydown', e => {
+  if (!ctrlId || e.repeat && ctrlKeys.has(e.code) && /^(Shift|Control|Alt|Meta)/.test(e.code)) { if (ctrlId) e.preventDefault(); return; }
+  if (!ctrlId) return;
+  e.preventDefault(); e.stopPropagation();
+  ctrlKeys.add(e.code);
+  ctrlPush({ t: 'k', c: e.code, down: true });
+}, true);
+document.addEventListener('keyup', e => {
+  if (!ctrlId) return;
+  e.preventDefault(); e.stopPropagation();
+  ctrlKeys.delete(e.code);
+  ctrlPush({ t: 'k', c: e.code, down: false });
+}, true);
+window.addEventListener('blur', () => { // don't leave keys stuck when the teacher switches away
+  if (!ctrlId) return;
+  for (const c of ctrlKeys) ctrlPush({ t: 'k', c, down: false });
+  ctrlKeys.clear();
+});
 $('mPower').onclick = () => { if (focusId) { const id = focusId; closeModal(); openPower(id); } };
 $('pwCancel').onclick = () => hideDlg('dlgPower');
 $('pwGo').onclick = async () => {

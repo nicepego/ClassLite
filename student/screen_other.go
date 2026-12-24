@@ -1,6 +1,6 @@
 //go:build !windows
 
-// ClassLite 電腦教室 v2.7
+// ClassLite 電腦教室 v2.8
 // 著作權所有 © 2026 斗六國中資訊組 王富昌。免費使用、可轉傳（請保留本宣告），不得販售。
 
 package main
@@ -47,6 +47,8 @@ func (f *fakeUI) SetCursor(x, y, w, h int, vis bool) {
 func (f *fakeUI) SetStretch(b bool) { log.Printf("[畫面] 填滿=%v", b) }
 
 func (f *fakeUI) SetLockText(t string) { log.Printf("[畫面] 黑屏文字=%q", t) }
+
+func (f *fakeUI) SetControlled(on bool) { log.Printf("[畫面] 遠端操控提示=%v", on) }
 
 func (f *fakeUI) SetCountdown(sec int, label string) {
 	log.Printf("[畫面] 倒數 %d 秒 %q", sec, label)
