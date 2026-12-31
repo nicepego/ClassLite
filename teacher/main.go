@@ -1,4 +1,4 @@
-// ClassLite 電腦教室 v2.8
+// ClassLite 電腦教室 v2.8.2
 // 著作權所有 © 2026 斗六國中資訊組 王富昌。免費使用、可轉傳（請保留本宣告），不得販售。
 
 // 老師端：回應學生的尋找、管理連線、廣播畫面，控制面板在瀏覽器。
@@ -61,6 +61,7 @@ type client struct {
 
 	paired      bool                        // v2.6: this student checks the pairing key
 	controlling atomic.Bool                 // v2.8: the teacher is remote-controlling this student
+	ctrlNote    atomic.Value                // v2.8.1: string, why the student cannot play the teacher's input ("" = fine)
 	mcast       atomic.Bool                 // v2.5+: gets the broadcast picture by multicast
 	tileReset   atomic.Bool                 // start its tile picture over (writer resets tiles)
 	tiles       common.TileState            // owned by the writer goroutine
@@ -506,6 +507,13 @@ func (s *server) handle(c net.Conn) {
 		}
 		if t == common.MsgOpenResult {
 			s.receiveOpenResult(cl, p)
+			continue
+		}
+		if t == common.MsgCtrlNote {
+			cl.ctrlNote.Store(string(p))
+			if len(p) > 0 {
+				log.Printf("[操控] %s：%s", cl.name, p)
+			}
 			continue
 		}
 		if t == common.MsgAppList {

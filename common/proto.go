@@ -1,4 +1,4 @@
-// ClassLite 電腦教室 v2.8
+// ClassLite 電腦教室 v2.8.2
 // 著作權所有 © 2026 斗六國中資訊組 王富昌。免費使用、可轉傳（請保留本宣告），不得販售。
 
 // Package common holds what the teacher and student programs share:
@@ -26,7 +26,7 @@ import (
 
 // Version is shown in the teacher panel; a newer teacher program uses it
 // to replace an older copy still running in the background.
-const Version = "2.8"
+const Version = "2.8.2"
 
 const (
 	DiscoveryPort = 47800 // UDP, teacher listens
@@ -55,6 +55,7 @@ const (
 	MsgFocus      byte = 16 // 1 byte: 1 = send big thumbnails, 0 = normal
 	MsgControl    byte = 43 // v2.8 teacher -> student: 1 byte, 1 = teacher is remote-controlling (repeat every few s), 0 = stop
 	MsgInput      byte = 44 // v2.8 teacher -> student: JSON []InputEvent to play on this PC
+	MsgCtrlNote   byte = 45 // v2.8.1 student -> teacher: UTF-8 text why input cannot get through ("" = fine again)
 	MsgCursor     byte = 17 // teacher mouse during broadcast: int32 x, y, screenW, screenH, uint8 visible
 )
 

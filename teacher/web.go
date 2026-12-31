@@ -1,4 +1,4 @@
-// ClassLite 電腦教室 v2.8
+// ClassLite 電腦教室 v2.8.2
 // 著作權所有 © 2026 斗六國中資訊組 王富昌。免費使用、可轉傳（請保留本宣告），不得販售。
 
 package main
@@ -46,20 +46,21 @@ func (s *server) routes(fwOK *bool) http.Handler {
 
 	mux.HandleFunc("/api/state", func(w http.ResponseWriter, r *http.Request) {
 		type stu struct {
-			ID     int      `json:"id"` // 0 = not connected
-			Host   string   `json:"host"`
-			Name   string   `json:"name"`
-			User   string   `json:"user"`
-			IP     string   `json:"ip"`
-			Ver    int64    `json:"ver"`
-			Online bool     `json:"online"`
-			HW     *hwEntry `json:"hw,omitempty"`
-			Locked bool     `json:"locked"`
-			Watch  bool     `json:"watching"`
-			Demo   bool     `json:"demo"`
-			HasMAC bool     `json:"hasMac"`
-			X      int      `json:"x"`
-			Y      int      `json:"y"`
+			ID       int      `json:"id"` // 0 = not connected
+			Host     string   `json:"host"`
+			Name     string   `json:"name"`
+			User     string   `json:"user"`
+			IP       string   `json:"ip"`
+			Ver      int64    `json:"ver"`
+			Online   bool     `json:"online"`
+			HW       *hwEntry `json:"hw,omitempty"`
+			Locked   bool     `json:"locked"`
+			Watch    bool     `json:"watching"`
+			Demo     bool     `json:"demo"`
+			CtrlNote string   `json:"ctrlNote,omitempty"`
+			HasMAC   bool     `json:"hasMac"`
+			X        int      `json:"x"`
+			Y        int      `json:"y"`
 		}
 		online := map[string]*client{}
 		oldStudents := []string{}
@@ -91,6 +92,9 @@ func (s *server) routes(fwOK *bool) http.Handler {
 				e.Ver = c.thumbVer
 				c.thumbMu.Unlock()
 				e.ID, e.User, e.IP, e.Online = c.id, c.user, c.ip, true
+				if n, _ := c.ctrlNote.Load().(string); n != "" && c.controlling.Load() {
+					e.CtrlNote = n
+				}
 			}
 			list = append(list, e)
 		}
@@ -564,6 +568,9 @@ func (s *server) routes(fwOK *bool) http.Handler {
 		if q.On {
 			b = 1
 			c.focusUntil.Store(time.Now().Add(3 * time.Second).UnixMilli())
+		}
+		if !q.On {
+			c.ctrlNote.Store("")
 		}
 		if c.controlling.Swap(q.On) != q.On {
 			if q.On {

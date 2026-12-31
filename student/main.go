@@ -1,4 +1,4 @@
-// ClassLite 電腦教室 v2.8
+// ClassLite 電腦教室 v2.8.2
 // 著作權所有 © 2026 斗六國中資訊組 王富昌。免費使用、可轉傳（請保留本宣告），不得販售。
 
 // 學生端：開機自動執行，自動找老師、送縮圖、接收廣播/黑屏/檔案。
@@ -230,6 +230,7 @@ func session(addr string, channel int, ui screenUI, accepted func()) error {
 	var controlUntil atomic.Int64 // unix ms; 0 = not controlled
 	var ctrlMu sync.Mutex
 	pressed := map[string]bool{} // keys the teacher holds down (guarded by ctrlMu)
+	ctrlNote := ""               // last reason sent to the teacher why input is blocked
 	stopControl := func(why string) {
 		ctrlMu.Lock()
 		defer ctrlMu.Unlock()
@@ -389,8 +390,15 @@ func session(addr string, channel int, ui screenUI, accepted func()) error {
 			var evs []common.InputEvent
 			if json.Unmarshal(p, &evs) == nil {
 				ctrlMu.Lock()
-				playInput(evs, pressed)
+				note := playInput(evs, pressed)
 				ctrlMu.Unlock()
+				if note != ctrlNote { // tell the teacher why clicks don't get through (or that they do again)
+					ctrlNote = note
+					if note != "" {
+						log.Printf("[操控] %s", note)
+					}
+					send(common.MsgCtrlNote, []byte(note))
+				}
 			}
 		case common.MsgAuth:
 			// a keyed teacher signs every connection; nothing to do when we have no key

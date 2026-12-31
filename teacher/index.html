@@ -53,7 +53,10 @@
   main { padding: 16px 24px 60px; }
   .tools { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; color: var(--muted); font-size: 14px; flex-wrap: wrap; }
   .tools input[type=range] { width: 140px; accent-color: var(--blue); }
-  .board-wrap { overflow: auto; }
+  .board-wrap { overflow: auto; min-height: calc(100vh - 260px); }
+  #marquee { position: fixed; display: none; z-index: 20; pointer-events: none;
+    border: 2px solid var(--blue); background: rgba(37,99,235,.12); border-radius: 4px; }
+  body.marqueeing { user-select: none; cursor: crosshair; }
   .board { position: relative; --cw: 200px; --gap: 12px; }
   .card { position: absolute; width: var(--cw); background: var(--card); border: 1px solid var(--line); border-radius: 12px;
           overflow: hidden; cursor: grab; user-select: none; touch-action: none;
@@ -127,6 +130,7 @@
   .modal.ctrl .modal-body { padding: 0 8px 8px; }
   .modal:fullscreen { background: #000; }
   .modal:fullscreen .modal-top, .modal:fullscreen #ctrlHint { display: none !important; }
+  .modal:fullscreen #ctrlNote { position: absolute; top: 40px; left: 50%; transform: translateX(-50%); z-index: 3; max-width: 80%; }
   .modal:fullscreen .modal-body { padding: 0; }
   .modal:fullscreen .modal-body img { border-radius: 0; }
   #fsBar { display: none; position: absolute; top: 0; left: 50%; transform: translate(-50%, -78%); z-index: 2;
@@ -226,13 +230,14 @@
       <input id="lockText" type="text" maxlength="60" placeholder="老師上課中，請專心聽講" style="font:inherit;font-size:14px;padding:5px 8px;border:1px solid var(--line);border-radius:8px;width:230px"></label>
   </div>
   <div class="tools" id="tools">
-    <span>💡 點畫面放大 · 勾選左上角方框（或 Ctrl＋點）只對部分學生操作 · 雙擊名稱改名 · 拖曳排座位</span>
+    <span>💡 點畫面放大 · 在空白處<b>拖曳框選</b>多台（按住 Ctrl 可加選）、勾選左上角方框或 Ctrl＋點，只對部分學生操作 · 雙擊名稱改名 · 拖曳排座位</span>
     <div class="spacer"></div>
     <label>卡片大小 <input type="range" id="size" min="130" max="340" step="10"></label>
     <button class="b-plain b-small" id="btnSelAll">☑ 全選</button>
     <button class="b-plain b-small" id="btnArrange">依名稱自動排列</button>
   </div>
-  <div class="board-wrap"><div id="board" class="board"><div id="slot" class="slot"></div></div></div>
+  <div id="marquee"></div>
+  <div class="board-wrap" id="boardWrap"><div id="board" class="board"><div id="slot" class="slot"></div></div></div>
   <div id="empty" class="empty">
     <div class="big">🖥️</div>
     還沒有學生機連上來。<br>
@@ -434,7 +439,7 @@
 </div></div>
 
 <footer style="position:fixed;left:0;right:0;bottom:0;padding:6px 24px;font-size:12px;color:#9aa1ab;background:rgba(244,245,247,.92);z-index:4;pointer-events:none">
-  ClassLite 電腦教室 v2.8　© 2026 斗六國中資訊組 王富昌　｜　免費使用，歡迎轉傳（請保留版權宣告），不得販售
+  ClassLite 電腦教室 v2.8.2　© 2026 斗六國中資訊組 王富昌　｜　免費使用，歡迎轉傳（請保留版權宣告），不得販售
 </footer>
 <div id="modal" class="modal">
   <div class="modal-top"><b id="mName"></b><span id="mUser" style="opacity:.7"></span><div class="spacer"></div>
@@ -446,6 +451,7 @@
     <button class="b-plain b-small" id="mSend">📤 傳檔案給這台</button>
     <button class="b-plain b-small" id="mClose">關閉 ✕</button></div>
   <div id="ctrlHint" style="display:none;color:#fde68a;font-size:13px;padding:0 20px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">🖱️ 操控中：直接在畫面上用滑鼠鍵盤操作｜老師機輸入法請切英文｜「⛶ 全螢幕操控」畫面最大，還能送出 Windows 鍵、Alt+Tab</div>
+  <div id="ctrlNote" style="display:none;margin:0 20px 6px;padding:8px 12px;border-radius:8px;background:#7f1d1d;color:#fff;font-size:14px"></div>
   <div id="fsBar"><span>🖱️ 正在操控 <b id="fsName"></b></span>
     <button class="b-red b-small" id="fsStop">⏹ 停止操控</button>
     <button class="b-plain b-small" id="fsExit">離開全螢幕</button>
@@ -534,7 +540,15 @@ function makeCard(key) {
   return c;
 }
 
+function showCtrlNote() {
+  const s = ctrlId && state.students.find(x => x.id === ctrlId);
+  const n = s && s.ctrlNote || '';
+  const el = $('ctrlNote');
+  el.textContent = n ? '⚠️ ' + n : '';
+  el.style.display = n ? '' : 'none';
+}
 function render() {
+  showCtrlNote();
   $('ch').textContent = state.channel;
   $('chName').textContent = state.channelName ? '　' + state.channelName : '';
   document.title = 'ClassLite 頻道 ' + state.channel + (state.channelName ? ' ' + state.channelName : '');
@@ -592,6 +606,7 @@ function render() {
   // selection bar
   const nSel = selected.size;
   $('bSel').classList.toggle('show', nSel > 0);
+  $('btnSelAll').textContent = allSelected() ? '☐ 取消全選' : '☑ 全選';
   if (nSel) $('selText').innerHTML = `<b>已選取 ${nSel} 台</b>（其中 ${sel.length} 台連線中）：廣播、黑屏、傳檔、關機、開網址、關程式、截圖、收作業、傳訊息、倒數、遠端開機都<b>只對選取的電腦</b>。網路管制仍是全班。`;
   // countdown bar
   const cd = state.countdown;
@@ -808,6 +823,53 @@ function startDrag(ev, c) {
   window.addEventListener('pointerup', onUp);
 }
 
+// ---- drag a box on empty space to select many computers ----
+document.querySelector('main').addEventListener('pointerdown', ev => {
+  const t = ev.target;   // only blank space: the page margin, the board and the gaps between cards
+  const blank = t.tagName === 'MAIN' || t.id === 'boardWrap' || t.id === 'board' || t.id === 'slot' || t.id === 'empty';
+  if (ev.button !== 0 || renameMode || !blank) return;
+  ev.preventDefault();
+  const add = ev.ctrlKey || ev.metaKey || ev.shiftKey;
+  const before = new Set(selected);
+  // Remember the start point relative to the board: the "已選取" banner appears
+  // above it during the drag and moves the cards down.
+  const b0 = board.getBoundingClientRect();
+  const bx = ev.clientX - b0.left, by = ev.clientY - b0.top;
+  const x0 = ev.clientX, y0 = ev.clientY;
+  const box = $('marquee');
+  let moved = false;
+  const update = e => {
+    const bn = board.getBoundingClientRect();
+    const sx = bn.left + bx, sy = bn.top + by;
+    const l = Math.min(sx, e.clientX), t = Math.min(sy, e.clientY);
+    const r = Math.max(sx, e.clientX), b = Math.max(sy, e.clientY);
+    Object.assign(box.style, { left: l + 'px', top: t + 'px', width: (r - l) + 'px', height: (b - t) + 'px', display: 'block' });
+    selected.clear();
+    if (add) before.forEach(k => selected.add(k));
+    for (const c of cards.values()) {
+      const q = c.el.getBoundingClientRect();
+      if (q.right > l && q.left < r && q.bottom > t && q.top < b) selected.add(c.key);
+    }
+    render();
+    requestAnimationFrame(() => { const bn2 = board.getBoundingClientRect(); if (bn2.top !== bn.top) update(e); });
+  };
+  const onMove = e => {
+    if (!moved && Math.hypot(e.clientX - x0, e.clientY - y0) < 5) return;
+    if (!moved) { moved = true; document.body.classList.add('marqueeing'); }
+    update(e);
+  };
+  const onUp = () => {
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    box.style.display = 'none';
+    document.body.classList.remove('marqueeing');
+    if (!moved) { if (!add && selected.size) { selected.clear(); render(); } return; } // click on empty space clears
+    if (selected.size) toast(`已選取 ${selected.size} 台，接下來的操作只對這些電腦`);
+  };
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+});
+
 // ---- rename ----
 function setRenameMode(on) {
   renameMode = on;
@@ -958,7 +1020,9 @@ function needTargets() { // false (with a message) when a selection has nobody o
   return true;
 }
 function selectAll() { state.students.forEach(s => selected.add(s.host.toLowerCase())); render(); }
-$('btnSelAll').onclick = selectAll;
+function allSelected() { return state.students.length > 0 && state.students.every(s => selected.has(s.host.toLowerCase())); }
+// The button toggles: 全選 when anything is unselected, 取消全選 when everything is selected.
+$('btnSelAll').onclick = () => { if (allSelected()) { selected.clear(); render(); } else selectAll(); };
 
 async function setBcast(on, win, extra) {
   await post('/api/broadcast?on=' + (on ? 1 : 0) + '&win=' + (win ? 1 : 0), Object.assign({ ids: selIds() }, extra || {}));
